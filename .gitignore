@@ -16,3 +16,7 @@ DESIGN.md
 
 # Replay check data (file names of what was played)
 .replay/
+
+__pycache__/
+*.pyc
+cache/

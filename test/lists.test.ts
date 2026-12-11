@@ -1582,7 +1582,9 @@ describe("a file whose link serves another listed release, the one under its nam
         subsource(url, { arabic: [sub(9391, "Show S01E05 1080p"), sub(9392, "Show S01E05 720p"), sub(9393, "Show S01E05 WEB")] }, Object.fromEntries(["9391", "9392", "9393"].map((id) => [id, srt(lines)])), 191)
     );
     const { settled } = await import("../src/sync.js");
-    const before = stats.countedToday("errors.sync");
+    // A previous test's background ffprobe can finish during this request.
+    // Count every sync error for this link, independent of other links' reads.
+    const { profileFromSettings } = await import("../src/profile.js");
     const settings = { subsource: "sk_unlisted_once_key_91", aiostreams: AIO, languages: ["Arabic"], allowMachine: false, hearingImpaired: "include" as const, perLanguage: 3 };
     const answer = await list(settings, "tt0000792:1:5", `/filename=${encodeURIComponent("Show.S01E05.Never.Listed-TEAM")}&videoSize=1234567890`);
     expect(answer.subtitles.length).toBe(3);
@@ -1596,7 +1598,8 @@ describe("a file whose link serves another listed release, the one under its nam
       expect(download.status).toBe(200);
     }
     await settled();
-    expect(stats.countedToday("errors.sync") - before).toBe(1);
+    const link = profileFromSettings(settings, seal(settings)).name;
+    expect((await stats.statsView("test")).errors.filter(e => e.where === "sync" && e.link === link)).toHaveLength(1);
   }, 60000);
 });
 

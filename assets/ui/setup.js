@@ -67,6 +67,7 @@
   const LANGS = [["English", "English Dub"], [S.regularEnglish, "English"], ...S.languages.map((l) => [l, S.languageLabels?.[l] ?? l])];
   const shownLang = (l) => (LANGS.find(([v]) => v === l) ?? [l, l])[1];
   const SOURCES = [
+    ["itunes", "iTunes / Apple TV", "Movies only. Set your TMDB key under iTunes & AI after saving."],
     ["opensubtitles", "OpenSubtitles", "The biggest library."],
     ["thesubtitledb", "TheSubtitleDB", "Films and series in many languages."],
     ["gestdown", "Gestdown", "Addic7ed's TV subtitles. Series only."],
@@ -103,7 +104,7 @@
     aioAddress: S.account?.origin ?? (S.own ? S.instances[0] ?? "" : ""), aioId: S.account?.uuid ?? "", aioPw: "",
     aioAlso: "", subsource: "", subdl: "", wyzie: "",
     remove: { subsource: false, subdl: false, wyzie: false, aioAlso: false, aioPw: false },
-    src: Object.fromEntries(SOURCES.map(([k]) => [k, C ? C[k] : k !== "subtitlecat"])),
+    src: Object.fromEntries(SOURCES.map(([k]) => [k, C ? C[k] : k !== "subtitlecat" && k !== "itunes"])),
     addons: "",
     removeAddons: [],
     langs: C ? C.languages.filter((l) => LANGS.some(([v]) => v === l)) : ["English"],
@@ -322,7 +323,7 @@
     if (id === "sync" && accountProblem(true)) return accountProblem(true);
     if (id === "sync" && !st.remove.aioAlso && st.aioAlso.trim() && !AIO_URL.test(st.aioAlso.trim())) return ["aioAlso", "That doesn't look like an AIOStreams install URL. It ends in /manifest.json."];
     if (id === "sources" && st.subsource.trim() && st.subsource.trim().length < 10) return ["subsource", "That key looks too short. Copy the whole key from subsource.net/api."];
-    if (id === "sources" && !present("subsource") && !present("subdl") && !present("wyzie") && !st.src.opensubtitles && !st.src.thesubtitledb && !st.src.gestdown && !addonCount()) {
+    if (id === "sources" && !present("subsource") && !present("subdl") && !present("wyzie") && !st.src.itunes && !st.src.opensubtitles && !st.src.thesubtitledb && !st.src.gestdown && !addonCount()) {
       return ["sources", `${st.src.subtitlecat || st.src.animetosho ? "Subtitle Cat and Anime Tosho need another source beside them. " : ""}Add a SubSource, SubDL or Wyzie Subs key, turn on OpenSubtitles, TheSubtitleDB or Gestdown, or add an addon.`];
     }
     if (id === "languages" && !langList().length) return ["langs", "Pick at least one language."];
@@ -537,7 +538,7 @@
       `<p class="cfg-aside"><button type="button" class="text-link" data-dialog>${icon("globe")}Which AIOStreams instances work?</button></p>`,
     sources: () =>
       group("Subtitle sites", "No key needed.") +
-      SOURCES.map(([k, n, h]) => sw(`src-${k}`, n, h, st.src[k], k === "opensubtitles" && !S.openSubtitlesKey ? warning("opensubtitles", "Machine translations", "On this server OpenSubtitles marks AI translations but not machine ones. Some can be picked even with <b>Machine and AI translations</b> off.") : "", srcImg(k))).join("") +
+      SOURCES.map(([k, n, h]) => sw(`src-${k}`, n, h, st.src[k], k === "opensubtitles" && !S.openSubtitlesKey ? warning("opensubtitles", "Machine translations", "On this server OpenSubtitles marks AI translations but not machine ones. Some can be picked even with <b>Machine and AI translations</b> off.") : "", k === "itunes" ? "" : srcImg(k))).join("") +
       `<p class="field-error" id="e-sources" role="alert" hidden></p>` +
       group("Sites that need a free key", "Your keys stay encrypted inside your install URL.") +
       keyField("subsource", "SubSource API key", "sk_…", `A free key is at ${site("subsource.net/api")}.`, "SubSource", RECOMMENDED) +
@@ -643,6 +644,7 @@
       </div>
       <section class="result">
         ${st.canAdd ? `<div class="add-aio"><button type="button" class="btn${st.inPlace ? "" : " primary"}" id="add-aio"${st.added ? " disabled" : ""}><span class="spin"></span>${st.added ? `${icon("check")}In your AIOStreams` : "Add to AIOStreams"}</button><p id="add-status" role="status">${st.added ? esc(st.added) : st.timeoutMs ? `Also sets its <b>Timeout</b> in AIOStreams to <b>${timeoutSaid()}</b>.` : ""}</p></div>` : st.inPlace && st.timeoutMs ? `<p class="timeout-note">In AIOStreams, this addon's <b>Timeout</b> must be at least <b>${timeoutSaid()}</b>.</p>` : ""}
+        <p><a class="btn" href="${esc(new URL(st.url).pathname.replace(/\/manifest\.json$/, "/configure/extras"))}">iTunes &amp; AI translation</a></p>
         <div class="url-box"><output class="mono" id="url" aria-label="Your BttrSubs install URL">${esc(shortUrl(st.url))}</output><button type="button" class="btn${st.canAdd && !st.inPlace ? "" : " primary"}" id="copy"><span class="idle">${icon("copy")}Copy install URL</span><span class="done">${icon("check")}Copied</span></button><span class="sr-only" id="copy-status" role="status"></span></div>
         ${st.inPlace || st.added ? "" : `<ol class="after"><li><span>Go to <b>Addons</b> and choose <b>Add addon → Custom</b>.</span></li><li><span><b>Paste</b> this install URL as the Manifest URL.</span></li><li><span>Tick <b>Subtitles</b> under Resources${st.timeoutMs ? `, set <b>Timeout</b> to <b>${timeoutSaid()}</b>` : ""}, then save.</span></li></ol>`}
         <button type="button" class="text-link" data-edit>Change a setting</button>

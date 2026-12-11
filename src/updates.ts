@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { config } from "./config.js";
 
 /** Where the project's releases are published. */
-export const REPOSITORY = "jager-gg/BttrSubs";
+export const REPOSITORY = "nicpaesk/BttrSubs";
 const CHECK_EVERY_MS = 24 * 60 * 60 * 1000;
 const FIRST_CHECK_MS = 60 * 1000;
 

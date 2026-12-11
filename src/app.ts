@@ -1,3 +1,5 @@
+import { dashboard } from "./translation/dashboard.js";
+import { callback } from "./translation/oauth.js";
 import cors from "cors";
 import express, { type Request, type Response } from "express";
 import { randomBytes } from "node:crypto";
@@ -17,6 +19,10 @@ import { CLOSE_NEAR, CLOSER_AT_ONCE, CLOSER_TRIES, LOOSE_NEAR, closerOf, closerS
 import { baseLanguage, filedUnder, forVariant, languageLabel, otherKind } from "./variants.js";
 import { addonSubtitles, OFFICIAL_OPENSUBTITLES, openSubtitles, openSubtitlesByHash, openSubtitlesOwnSearchOn, refOf, subdlSubtitles, withHashMatches, withoutCopies } from "./sources.js";
 import type { SourceKeys } from "./downloads.js";
+import { itunes } from "./itunes.js";
+import { ownerOf } from "./translation/store.js";
+import { settingsFor } from "./translation/settings.js";
+import { offers, resolveOffer, sourceLanguages, translated } from "./translation/tracks.js";
 import { REGULAR_ENGLISH, configurePathOf, deleteLink, installUrlOf, isPaused, keptLinkSettings, knownLinks, noteLinkToken, openUrl, RAISE_MAX, RAISE_MIN, renameLink, routePath, setPaused, storeSettings, styleFor, type LinkChange, type Profile, type Settings } from "./profile.js";
 import { addonPasswordFingerprint, changeSettings, loadSettings, resetSettings } from "./settings.js";
 import { checkStep, configurePage, saveConfiguration, testAccount } from "./configure.js";
@@ -394,6 +400,7 @@ async function animeToshoFor(videoId: string, type: string, waitMs: number): Pro
 
 /** A source's name as the dashboard shows it, from a subtitle's ref. */
 function sourceOfRef(ref: string): string {
+  if (ref.startsWith("it")) return "iTunes";
   if (ref.startsWith("sd")) return "SubDL";
   if (ref.startsWith("os")) return "OpenSubtitles";
   if (ref.startsWith("sc")) return "Subtitle Cat";
@@ -553,6 +560,7 @@ function addonRoutes(): express.Router {
     res.json({ ...MANIFEST, ...logo, behaviorHints: { configurable: true, configurationRequired: !configured } });
   });
 
+  dashboard(router);
   router.get("/configure", configureGate, (req, res) => {
     res.set("Cache-Control", "no-store");
     res.set("Referrer-Policy", "no-referrer");
@@ -641,6 +649,12 @@ function addonRoutes(): express.Router {
       res.status(404).json({ error: "Configure BttrSubs first" });
       return;
     }
+    const aiOwner = ownerOf(profile.prefix);
+    const ai = settingsFor(aiOwner);
+    const targets = profile.extraLanguages;
+    const sourceOnly = sourceLanguages(ai, targets);
+    const embeddedTargets = new Set<string>();
+    profile.extraLanguages = [...targets, ...sourceOnly];
     const who = `[${profile.name}]`;
     // What this list may take past its time: the grace set, as far as the configuration's entry in AIOStreams allows (fileWaitFor).
     const graceSet = fileWaitFor(profile.aiostreamsUrl, profile.aiostreamsUrl ? passwordOf(profile.aiostreamsUrl) : undefined);
@@ -1009,6 +1023,12 @@ function addonRoutes(): express.Router {
       profile.opensubtitles ? source(openSubtitles(asked, wanted, profile.allowMachine), "OpenSubtitles") : Promise.resolve([]),
       profile.subtitlecat ? lastResort(subtitleCatSubtitles(stremioRequest, wanted), "Subtitle Cat") : Promise.resolve([]),
       profile.thesubtitledb ? source(theSubtitleDbSubtitles(stremioRequest, wanted), "TheSubtitleDB") : Promise.resolve([]),
+      (res.locals.settings as Settings)?.itunes && stremioRequest.type === "movie"
+        ? source(new Promise<SubSourceSubtitle[]>((resolve, reject) => {
+            const timer = setTimeout(() => { partial = true; resolve([]); }, 900).unref();
+            itunes(aiOwner, stremioRequest, wanted, ai).then(resolve, reject).finally(() => clearTimeout(timer));
+          }), "iTunes")
+        : Promise.resolve([]),
       profile.gestdown ? source(gestdownSubtitles(stremioRequest, wanted), "Gestdown") : Promise.resolve([]),
       // Subtitles the operator keeps on this server (kept.ts): a folder read, for every configuration.
       inTime(noted(keptSubtitles(stremioRequest, wanted)), [], "this server's kept subtitles"),
@@ -1527,10 +1547,14 @@ function addonRoutes(): express.Router {
       const have = await embeddedLanguages(playing.filename, Math.max(0, deadline + grace() - Date.now()), profile.textEmbeddedOnly);
       if (have?.length) {
         const names = new Set(have.map((code) => languageTitle(code).toLowerCase()));
+        for (const target of targets) if (names.has(languageTitle(target.code).toLowerCase())) embeddedTargets.add(target.code);
         const before = tracks.length;
         for (let i = tracks.length - 1; i >= 0; i--) {
           const code = tracks[i].code;
-          if (code && names.has(languageTitle(code).toLowerCase())) tracks.splice(i, 1);
+          if (code && names.has(languageTitle(code).toLowerCase())) {
+            embeddedTargets.add(code);
+            if (!ai.sources.includes(code.toLowerCase()) || ai.backend === "disabled" || ai.mode === "disabled") tracks.splice(i, 1);
+          }
         }
         if (tracks.length < before) {
           count("tracks.embedded", before - tracks.length);
@@ -1871,14 +1895,18 @@ function addonRoutes(): express.Router {
     }
     // Signs & songs already found for the playing file go with its English Dub and CC (signs=1 in their link).
     const signsFound = Boolean(profile.signs && playing && playingRef && (await signsKept(stremioRequest.id, playingRef).catch(() => undefined))?.found);
-    res.json({
-      subtitles: tracks.map((track) => ({
+    const listed = tracks.map((track) => ({
         id: `bttrsub-${refOf(track.subtitle)}`,
         lang: sentLanguage(track),
         // Players and AIOStreams' and AIOMetadata's Jellyfin servers show label as the track's description.
-        label: trackLabel(track.code, confirmed(track) || audioOf.has(track.subtitle) ? true : synced(track) ? "pending" : playing ? "unsynced" : false, audioOf.get(track.subtitle), isCc(track), signsFound && !track.code && (synced(track) || track.alts.length > 0)),
+        label: (track.subtitle.source === "itunes" ? ["iTunes", track.subtitle.locale, track.subtitle.forced ? "Forced" : "", track.subtitle.hearingImpaired ? "SDH" : ""].filter(Boolean).join(" · ") + " · " : "") + trackLabel(track.code, confirmed(track) || audioOf.has(track.subtitle) ? true : synced(track) ? "pending" : playing ? "unsynced" : false, audioOf.get(track.subtitle), isCc(track), signsFound && !track.code && (synced(track) || track.alts.length > 0)),
         url: downloadUrl(baseUrl, profile, track.subtitle, track.season, track.episode, synced(track) || track.alts.length ? playing : undefined, track.code, track.alts.map((alt) => ({ ref: refOf(alt), at: place(alt), pick: alt.pick })), asAss.has(track.subtitle), styleOf(track.code).up, styleOf(track.code).look, profile.keepAss)
-      })),
+      }));
+    const visible = listed.filter((_,i) => !tracks[i].code || (!embeddedTargets.has(tracks[i].code!) && !sourceOnly.some(l => l.code === tracks[i].code)));
+    const generated = await offers(profile, baseUrl, ai, targets.filter(t => !embeddedTargets.has(t.code)),
+      tracks.map((track,i) => ({...track, url:listed[i].url, verified:confirmed(track), off:unsynced.has(track.subtitle)})));
+    res.json({
+      subtitles: [...visible, ...generated],
       cacheMaxAge: keepFor,
       staleRevalidate: settling ? 0 : 900,
       staleError: 900
@@ -1893,6 +1921,7 @@ function addonRoutes(): express.Router {
     subtitlesHandler(req, res).catch(next);
   });
 
+  router.use(resolveOffer);
   router.get("/download/:subtitleId/:filename", anySite, async (req, res, next) => {
     try {
       const profile = profileOf(res);
@@ -2317,6 +2346,20 @@ function addonRoutes(): express.Router {
       const ordered = merged || asAss ? (keptInScreenOrder(laid)?.text ?? laid) : laid;
       // Then its right-to-left lines said to be so, for a renderer that lays every line out left to right (rtl.ts).
       const sentText = merged || asAss ? (readRightToLeft(ordered)?.text ?? ordered) : ordered;
+      if (res.locals.offer) {
+        res.set("Cache-Control","no-store");
+        if (notThisFile || unfound || (!usedSync && (res.locals.offer.verified || (profile.hideUnsynced && file)))) {
+          res.status(409).send("Waiting for source synchronization"); return;
+        }
+        const result = await translated(ownerOf(profile.prefix), res.locals.offer, sentText, Boolean(merged) || asAss, res.locals.startedAI);
+        if ("pending" in result) {
+          res.set("Retry-After","15").status(503).send("Translation in progress. Select the track again later."); return;
+        }
+        if ("error" in result) { res.status(422).send(result.error); return; }
+        res.locals.activity = {kind:"download",what,result:"AI translation"};
+        res.type(asAss ? "text/x-ssa; charset=utf-8" : "text/plain; charset=utf-8").send(result.body);
+        return;
+      }
       const body = Buffer.from(unfound ? withNotice(sentText, Boolean(merged) || asAss, FILE_NOT_FOUND) : sentText, "utf8");
 
       const release = listedRelease(fallback ?? ref);
@@ -2423,6 +2466,7 @@ export function createApp(): express.Express {
 
   // Signing in and out (ADDON_PASSWORD, ADMIN_PASSWORD).
   app.use(accessRoutes());
+  app.get("/auth/callback", callback);
 
   // The dashboard (usage, health, links and settings): ADMIN_PASSWORD, or a login at the proxy, since it lists what was played.
   app.get("/dashboard", statsGate, async (req, res, next) => {
@@ -2479,7 +2523,7 @@ export function createApp(): express.Express {
       res.status(404).type("text").send("That configuration isn't known here any more. Reload the dashboard.");
       return;
     }
-    res.redirect(303, to);
+    res.redirect(303, req.query.extras === "1" ? to + "/extras" : to);
   });
 
   // Everything the dashboard changes: a POST, from the dashboard itself, by the admin (see adminWrite).

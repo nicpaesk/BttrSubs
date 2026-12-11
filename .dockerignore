@@ -14,3 +14,5 @@ data
 # Logo drafts (kept in the repo, not shipped)
 assets/*-icon*
 assets/*.prompt.md
+**/__pycache__
+**/*.pyc

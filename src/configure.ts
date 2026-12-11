@@ -7,6 +7,7 @@
  * Each step is checked when the person moves on from it (checkStep), so a
  * mistake shows where it was made; saving checks everything again.
  */
+import { randomUUID } from "node:crypto";
 import { config } from "./config.js";
 import { fetchPublic, readCapped } from "./net.js";
 import { ADDON_ID } from "./types.js";
@@ -221,6 +222,8 @@ function draft(input: ConfigureInput, addons: Addon[], current?: Settings, style
     subsource: keepOrReplace(input.subsource, current?.subsource),
     subdl: keepOrReplace(input.subdl, current?.subdl),
     wyzie: keepOrReplace(input.wyzie, current?.wyzie),
+    ...(input.itunes === true ? {itunes:true} : {}),
+    ...(current?.installation ? {installation:current.installation} : {}),
     opensubtitles: input.opensubtitles === true,
     // Kept only when on: off is what a link without it means.
     ...(input.subtitlecat === true ? { subtitlecat: true } : {}),
@@ -428,6 +431,7 @@ export async function saveConfiguration(input: ConfigureInput, current?: Setting
   const failed = (await syncProblem(settings.aiostreams, current)) ?? (await otherUrlsProblem(settings.aiostreams, settings.aiostreamsAlso ?? [], current)) ?? (await keysProblem(settings, current));
   if (failed) return failed;
   if (!config.publicBaseUrl) return { error: "This server has no PUBLIC_BASE_URL set" };
+  if (!current) settings.installation = randomUUID();
   const token = sealSettings(settings);
   if (token.length > MAX_TOKEN) return { error: "Other addons: their URLs are too long to fit in one install URL. Remove one" };
   return { manifestUrl: `${config.publicBaseUrl}/${token}/manifest.json`, settings };

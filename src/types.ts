@@ -65,7 +65,9 @@ export interface SubSourceSubtitle {
   // Where it comes from. SubSource's own subtitles go by subtitleId alone.
   /** Source-tagged id for other sources ("sd…", "os…"); SubSource uses subtitleId. */
   ref?: string;
-  source?: "subsource" | "subdl" | "opensubtitles" | "addon" | "subtitlecat" | "thesubtitledb" | "gestdown" | "animetosho" | "tsukihime" | "aninzb" | "wyzie" | "kept";
+  source?: "subsource" | "subdl" | "opensubtitles" | "addon" | "subtitlecat" | "thesubtitledb" | "gestdown" | "animetosho" | "tsukihime" | "aninzb" | "wyzie" | "kept" | "itunes";
+  forced?: boolean;
+  locale?: string;
   /** An added addon's subtitle URL, sealed (see sealUrl): it may carry that addon's keys. */
   sealedUrl?: string;
   /** Whether it is an ASS or SSA script, where its source says so before it is fetched: one file, one format. */

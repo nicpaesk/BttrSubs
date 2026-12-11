@@ -111,3 +111,7 @@ A style is a look, a height on screen, or both. It applies to all subtitles, ani
 - **Height:** how far up the lines sit, from 1 to 80% of the picture. 15% clears most text burned in at the bottom.
 
 Every subtitle of a title with a style is sent as ASS. With **Keep the subtitle's own styling** on, an upload that has its own styling keeps it and only moves up; off, its lines take the style. Players that draw ASS show the style; others show the words as they are.
+
+## iTunes and AI translation
+
+On an existing link, use **iTunes & AI translation** in the configuration sidebar or **iTunes & AI** beside the link on the dashboard. For a new link the same control appears after saving. See [setup, privacy, limits and troubleshooting](itunes-ai.md). The machine-translation filter still controls retrieval from other sources. It never authorizes inference.

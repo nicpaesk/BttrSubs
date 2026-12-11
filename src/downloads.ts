@@ -11,6 +11,7 @@ import { gunzipSync } from "node:zlib";
 import { cachePath, writeFileWhole } from "./cache.js";
 import { fetchPublic, readCapped } from "./net.js";
 import { decodeSubtitle, utf16ToUtf8 } from "./text.js";
+import { readApple } from "./itunes.js";
 import { count, noteError, noteKeyCall, noteNoAnswer, sourceGaveNoAnswer } from "./stats.js";
 import { retryAfterMs } from "./pace.js";
 import { downloadSubtitleArchive } from "./subsource.js";
@@ -107,6 +108,7 @@ async function fetchSource(ref: string, keys: SourceKeys): Promise<Buffer> {
     const body = await readCapped(response, 10_000_000);
     return body[0] === 0x1f && body[1] === 0x8b ? gunzipSync(body, { maxOutputLength: 20_000_000 }) : body;
   }
+  if (ref.startsWith("it")) return readApple(ref);
   if (ref.startsWith("kc")) return readKept(ref);
   if (ref.startsWith("sc")) return downloadSubtitleCat(ref);
   if (ref.startsWith("at")) return downloadAnimeTosho(ref);
@@ -185,7 +187,7 @@ async function downloadOnce(ref: string, keys: SourceKeys): Promise<string> {
   const file = downloadFile(ref);
   if (!(await exists(file))) {
     // One real download from a source; a cached file costs nothing.
-    const source = /^(?:ss)?\d+$/.test(ref) ? "subsource" : ref.startsWith("sd") ? "subdl" : ref.startsWith("os") ? "opensubtitles" : ref.startsWith("sc") ? "subtitlecat" : ref.startsWith("tb") ? "thesubtitledb" : ref.startsWith("gd") ? "gestdown" : ref.startsWith("at") ? "animetosho" : ref.startsWith("th") ? "tsukihime" : ref.startsWith("az") ? "aninzb" : ref.startsWith("wz") ? "wyzie" : ref.startsWith("kc") ? "kept" : "addons";
+    const source = ref.startsWith("it") ? "itunes" : /^(?:ss)?\d+$/.test(ref) ? "subsource" : ref.startsWith("sd") ? "subdl" : ref.startsWith("os") ? "opensubtitles" : ref.startsWith("sc") ? "subtitlecat" : ref.startsWith("tb") ? "thesubtitledb" : ref.startsWith("gd") ? "gestdown" : ref.startsWith("at") ? "animetosho" : ref.startsWith("th") ? "tsukihime" : ref.startsWith("az") ? "aninzb" : ref.startsWith("wz") ? "wyzie" : ref.startsWith("kc") ? "kept" : "addons";
     count(`fetch.${source}`);
     try {
       await writeFileWhole(file, await fetchSource(ref, keys));

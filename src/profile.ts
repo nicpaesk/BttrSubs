@@ -101,6 +101,9 @@ export interface Profile {
 
 /** What a manifest URL holds. */
 export interface Settings {
+  /** Independent installation identity, so equal public-source settings never share private credentials. */
+  installation?: string;
+  itunes?: boolean;
   /** API keys of the sources used; at least one source is required. */
   subsource?: string;
   subdl?: string;
@@ -303,7 +306,7 @@ export function settingsProblem(s: Settings): string | undefined {
     return "Other addons: each must be an https manifest URL ending in /manifest.json";
   }
   // TheSubtitleDB and Gestdown search by id on their own; Subtitle Cat (by name) and Anime Tosho (anime dub captions) need another beside them.
-  if (!s.subsource && !s.subdl && !s.wyzie && !s.opensubtitles && s.thesubtitledb === false && s.gestdown === false && addons.length === 0) {
+  if (!s.subsource && !s.subdl && !s.wyzie && !s.opensubtitles && !s.itunes && s.thesubtitledb === false && s.gestdown === false && addons.length === 0) {
     return `Sources: ${s.subtitlecat || s.animetosho !== false ? "Subtitle Cat and Anime Tosho need another source beside them. " : ""}Add a SubSource, SubDL or Wyzie Subs key, turn on OpenSubtitles, TheSubtitleDB or Gestdown, or add an addon`;
   }
   if (s.aiostreams && !parseAiostreamsUrl(s.aiostreams)) {
@@ -450,7 +453,7 @@ export function keptLinkSettings(edited: Settings, before: Settings | undefined,
 
 /** The six characters of a link's id that tell its keys apart. */
 function keyTagOf(settings: Settings): string {
-  return createHash("sha256").update(settings.subsource || settings.subdl || "opensubtitles").digest("hex").slice(0, 6);
+  return createHash("sha256").update(settings.installation || settings.subsource || settings.subdl || "opensubtitles").digest("hex").slice(0, 6);
 }
 
 export function profileFromSettings(settings: Settings, token: string): Profile {
@@ -505,7 +508,7 @@ export function profileFromSettings(settings: Settings, token: string): Profile 
   };
 }
 
-const RESOURCE = /\/(manifest\.json|configure(?:\/check|\/test|\/add)?|subtitles\/.+|download\/.+)$/;
+const RESOURCE = /\/(manifest\.json|configure(?:\/extras|\/check|\/test|\/add)?|subtitles\/.+|download\/.+)$/;
 
 export interface Routed {
   /** Undefined on the bare /manifest.json and /configure, which belong to no one. */

@@ -212,14 +212,14 @@ describe("what's new and updates", () => {
       heading: "2.0.0",
       summary: "First.",
       items: [{ title: "Faster", text: "by a lot: x and docs." }, { title: "", text: "Plain line." }],
-      url: "https://github.com/jager-gg/BttrSubs/releases/tag/v2.0.0"
+      url: "https://github.com/nicpaesk/BttrSubs/releases/tag/v2.0.0"
     });
     // A bold heading with a colon is a heading over a sentence of its own, written with a capital; bold words
     // without one open the sentence. Changes since a release link the list of releases.
     expect(updates.newestNotes("## [Unreleased]\n\n- **Faster:** timing takes half the time.\n- **A site that stops answering** no longer leaves an empty track.\n")).toEqual({
       heading: "Unreleased",
       items: [{ title: "Faster", text: "Timing takes half the time.", lead: true }, { title: "A site that stops answering", text: "no longer leaves an empty track." }],
-      url: "https://github.com/jager-gg/BttrSubs/releases"
+      url: "https://github.com/nicpaesk/BttrSubs/releases"
     });
     expect(updates.newestNotes("# Changelog\n")).toBeUndefined();
   });
@@ -234,20 +234,20 @@ describe("what's new and updates", () => {
   it("asks GitHub once with a plain GET, and says only a newer, published release", async () => {
     const answer = (body: unknown, status = 200) => vi.fn(async () => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
     updates.resetUpdates();
-    const ok = answer({ tag_name: "v9.0.0", html_url: "https://github.com/jager-gg/BttrSubs/releases/tag/v9.0.0", published_at: "2026-11-10T00:00:00Z" });
+    const ok = answer({ tag_name: "v9.0.0", html_url: "https://github.com/nicpaesk/BttrSubs/releases/tag/v9.0.0", published_at: "2026-11-10T00:00:00Z" });
     await updates.checkForUpdate(ok as unknown as typeof fetch);
     expect(ok).toHaveBeenCalledTimes(1);
     const [url, init] = ok.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe("https://api.github.com/repos/jager-gg/BttrSubs/releases/latest");
+    expect(url).toBe("https://api.github.com/repos/nicpaesk/BttrSubs/releases/latest");
     expect(init.method ?? "GET").toBe("GET");
     expect(init.body).toBeUndefined();
     expect(init.headers).toEqual({ Accept: "application/vnd.github+json", "User-Agent": "BttrSubs" });
-    expect(updates.newerRelease("1.0.0")).toEqual({ version: "9.0.0", url: "https://github.com/jager-gg/BttrSubs/releases/tag/v9.0.0", publishedAt: Date.parse("2026-11-10T00:00:00Z") });
+    expect(updates.newerRelease("1.0.0")).toEqual({ version: "9.0.0", url: "https://github.com/nicpaesk/BttrSubs/releases/tag/v9.0.0", publishedAt: Date.parse("2026-11-10T00:00:00Z") });
     expect(updates.newerRelease("9.0.0")).toBeUndefined();
     // A link elsewhere is never shown; the project's own releases page stands in.
     updates.resetUpdates();
     await updates.checkForUpdate(answer({ tag_name: "v9.0.1", html_url: "https://evil.example/x" }) as unknown as typeof fetch);
-    expect(updates.newerRelease("1.0.0")?.url).toBe("https://github.com/jager-gg/BttrSubs/releases/latest");
+    expect(updates.newerRelease("1.0.0")?.url).toBe("https://github.com/nicpaesk/BttrSubs/releases/latest");
     // None published yet, a pre-release, or unreachable: nothing.
     for (const fetcher of [answer({ message: "Not Found" }, 404), answer({ tag_name: "v9.1.0", prerelease: true }), vi.fn(async () => { throw new Error("offline"); })]) {
       updates.resetUpdates();

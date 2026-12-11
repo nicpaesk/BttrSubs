@@ -1,9 +1,11 @@
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
 COPY package*.json ./
-RUN npm ci
+# CPU runtime is bundled. Skip the optional CUDA download.
+RUN --mount=type=secret,id=proxy_ca if [ -f /run/secrets/proxy_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/proxy_ca; fi && ONNXRUNTIME_NODE_INSTALL=skip npm ci
 COPY tsconfig*.json vitest.config.ts ./
 COPY src ./src
+COPY adapters ./adapters
 COPY test ./test
 # The tests import scripts/score-metrics.ts (the score's line measures) and scripts/cross-pairs.ts
 # (the cross check's pairs), so scripts/ is copied for them; nothing in it ships.
@@ -15,7 +17,7 @@ COPY CHANGELOG.md ./
 # The release workflow runs the tests natively before it builds the images (RUN_TESTS=false there, since
 # the arm64 image builds under emulation); a build from source runs them here, so a broken one never starts.
 ARG RUN_TESTS=true
-RUN if [ "$RUN_TESTS" = "true" ]; then npx vitest run test; fi && npm run build && npm prune --omit=dev
+RUN if [ "$RUN_TESTS" = "true" ]; then npx vitest run test; fi && npm run build && npm prune --offline --omit=dev --ignore-scripts
 # ONNX Runtime ships its native library for every platform; only this image's own is kept.
 RUN arch="$(node -p process.arch)" && cd node_modules/onnxruntime-node/bin/napi-v6 \
   && find . -mindepth 1 -maxdepth 1 -type d ! -name linux -exec rm -rf {} + \
@@ -26,7 +28,7 @@ FROM node:22-bookworm-slim
 # (-initial_request_size) need FFmpeg 8, which Debian doesn't package, so a static build is copied in;
 # its HTTPS reads check certificates against the system's store.
 COPY --from=mwader/static-ffmpeg:8.1.2 /ffmpeg /ffprobe /usr/local/bin/
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates python3 && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV NODE_ENV=production PORT=7000 CACHE_DIR=cache
 # glibc keeps freed memory per thread; these hand it back after the speech model's batches.
@@ -38,6 +40,7 @@ ENV ORT_DISABLE_TELEMETRY=1
 COPY --from=build /app/package*.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
+COPY adapters ./adapters
 COPY assets ./assets
 # The bundled model and fonts ship with their licenses (licenses/, named in THIRD_PARTY_NOTICES.md). REVISION, when the build context has one (a
 # deploy can write the commit it built from there), names the build in the dashboard's diagnostics.
@@ -45,7 +48,7 @@ COPY LICENSE THIRD_PARTY_NOTICES.md CHANGELOG.md REVISION* ./
 COPY licenses ./licenses
 # The cache (and the edited links in it) belongs to the unprivileged node user; a new named volume
 # takes this ownership. A bind mount needs `chown 1000:1000` on the host, or compose's `user:`.
-RUN mkdir -p cache && chown node:node cache
+RUN chmod 755 node_modules/@openai/codex-linux-*/vendor/*/bin/codex && mkdir -p cache && chown node:node cache
 USER node
 VOLUME ["/app/cache"]
 EXPOSE 7000

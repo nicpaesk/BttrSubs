@@ -1,0 +1,16 @@
+main.extras {max-width: 760px; margin: auto; padding: 32px 20px 96px; line-height: 1.5; overflow-wrap: anywhere}
+.extras nav, .extras .actions {display:flex; gap: 12px; flex-wrap: wrap}
+.extras nav {justify-content:space-between}
+.extras a:not(.btn) {text-decoration: underline; text-underline-offset: 4px}
+.extras h1 {font: 700 clamp(38px,6vw,62px)/1.1 var(--display); margin: 28px 0 12px}
+.extras h2 {font: 700 28px/1.2 var(--display); margin:0 0 14px}
+.extras section {padding: 24px; background:var(--bone); border:1px solid var(--rule-strong); border-radius:14px; margin: 24px 0}
+.extras p {white-space:pre-line; color:var(--smoke); margin:14px 0}
+.extras label, .extras summary {display:block; font-weight:600; margin:12px 0}
+.extras summary {display:list-item; cursor:pointer}
+.extras :is(input:not([type=checkbox]),select,textarea) {width:100%;display:block;padding:10px 12px; margin-top:5px; background:var(--paper);color:var(--text);border:1px solid var(--rule-strong);border-radius:8px;font:inherit}
+.extras input[type=checkbox] {width:18px;height:18px;vertical-align:middle;accent-color:var(--text)}
+.extras .numbers {display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.extras [hidden] {display:none!important}
+.extras #status:not(:empty) {position:sticky;bottom:15px;z-index:2;background:var(--butter);color:#16171a;padding:14px;border-radius:8px}
+.extras #jobs p {border-top:1px solid var(--rule);padding-top:12px}

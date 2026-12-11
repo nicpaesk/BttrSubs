@@ -25,6 +25,9 @@ export const KEEP_DAYS = 14;
 export const READINGS_KEEP_DAYS = 60;
 /** Each pruned cache folder, and how many days its files are kept unused. */
 const PRUNED: Record<string, number> = {
+  itunes: KEEP_DAYS,
+  translations: KEEP_DAYS,
+  offers: KEEP_DAYS,
   downloads: KEEP_DAYS,
   subtitles: KEEP_DAYS,
   synced: KEEP_DAYS,

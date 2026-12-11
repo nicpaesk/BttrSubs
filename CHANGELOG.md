@@ -2,6 +2,12 @@
 
 Each version is a tag (`v1.0.0`) with an image on GitHub's registry (`ghcr.io/jager-gg/bttrsubs:1.0.0`, `:1.0`, `:1` and `:latest`). Versions follow [semantic versioning](https://semver.org): a major version can need a step when upgrading, and its section says which.
 
+## [Unreleased]
+
+- Optional iTunes movie subtitles with regional catalogues and a private TMDB credential.
+- Translate a selected subtitle after synchronization with an LLM API or the bundled Codex app-server. Manage jobs, sign-in, limits and caches under iTunes & AI.
+- Both features start disabled. Keep your cache volume and CONFIG_SECRET when migrating. New installs have unique identities even when settings match.
+
 ## [1.6.2]
 
 Subtitles stay in sync on files whose own subtitles are off the audio. Nothing to do when upgrading.
