@@ -537,7 +537,7 @@
       `</ul>` +
       `<p class="cfg-aside"><button type="button" class="text-link" data-dialog>${icon("globe")}Which AIOStreams instances work?</button></p>`,
     sources: () =>
-      group("Subtitle sites", "No key needed.") +
+      group("Subtitle sites", "Only iTunes needs a TMDB credential here.") +
       SOURCES.map(([k, n, h]) => sw(`src-${k}`, n, h, st.src[k], k === "opensubtitles" && !S.openSubtitlesKey ? warning("opensubtitles", "Machine translations", "On this server OpenSubtitles marks AI translations but not machine ones. Some can be picked even with <b>Machine and AI translations</b> off.") : "", k === "itunes" ? "" : srcImg(k))).join("") +
       `<p class="field-error" id="e-sources" role="alert" hidden></p>` +
       group("Sites that need a free key", "Your keys stay encrypted inside your install URL.") +

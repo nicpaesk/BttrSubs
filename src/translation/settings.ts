@@ -151,8 +151,8 @@ export function parseSettings(raw: Record<string, unknown>, old: Settings): Sett
     Object.assign(s, { [k]: value });
   }
   if (s.context <= s.output + 1024) bad("context size");
+  if (s.endpoint || s.backend === "api") endpoint(s);
   if (s.backend === "api") {
-    endpoint(s);
     if (!s.key && !["ollama", "custom"].includes(s.provider)) bad("API key (enter again when changing provider or endpoint)");
     if (s.dollars && !(s.inputRate && s.outputRate)) bad("prices for spending limit");
   }

@@ -121,7 +121,9 @@ export async function planModels(owner: string, signal: AbortSignal) {
 
 export function planStatus(owner: string) {
   const g = load<Grant>(owner, "grant");
-  return !g ? "Signed out" : g.expires <= Date.now() ? "Renewal required" : "Authorized · model access requires a test";
+  if (!g) return "Signed out";
+  const label = createHash("sha256").update(g.client).digest("hex").slice(0, 8);
+  return "ChatGPT registration " + label + (g.expires <= Date.now() ? " · Renewal required" : " · Authorized · test to verify model access");
 }
 export async function planToken(owner: string) {
   const prior = load<Grant>(owner, "grant");

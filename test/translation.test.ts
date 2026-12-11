@@ -6,11 +6,12 @@ import { config } from "../src/config.js";
 import { defaults, endpoint, parseSettings, publicSettings, type Settings } from "../src/translation/settings.js";
 import { save, load, ownerOf, Problem } from "../src/translation/store.js";
 import { planToken, authorize } from "../src/translation/oauth.js";
-import { api } from "../src/translation/api.js";
+import { api, Retryable } from "../src/translation/api.js";
 import { prepare, validate } from "../src/translation/cues.js";
 import { translate, jobs, manage, usage } from "../src/translation/jobs.js";
 import { codex, codexArgs } from "../src/translation/codex.js";
-import { choose } from "../src/translation/tracks.js";
+import { cacheKey } from "../src/cache.js";
+import { choose, translated } from "../src/translation/tracks.js";
 import { itunes, runApple, readApple, appleStats } from "../src/itunes.js";
 import { filterAndRankDubtitles } from "../src/matching.js";
 import { createApp } from "../src/app.js";
@@ -217,6 +218,13 @@ it("lists a hidden English source through the real routes, translates only on do
       headers: { "Content-Type": "application/json", Origin: base },
       body: '{"action":"init"}'
     });
+    const malformed = await native(base + p + "/configure/extras", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: base },
+      body: '{"key":"private-broken'
+    });
+    expect(malformed.status).toBe(400);
+    expect(await malformed.text()).not.toContain("private-broken");
     expect(response.status).toBe(200);
     expect(await response.text()).not.toContain("test-key");
     const result = await native(base + p + "/subtitles/movie/" + film.id + ".json");
@@ -238,4 +246,109 @@ it("lists a hidden English source through the real routes, translates only on do
   } finally {
     app.close();
   }
+});
+
+it("cancels the correct job, rejects cross-link controls, then resumes without repeating accepted batches", async () => {
+  const text = Array.from({ length: 20 }, (_, i) => i + 1 + "\n00:00:01,000 --> 00:00:03,000\nHello there, Alice.\n").join("\n");
+  const piece = { ...source, text };
+  const small = { ...s, output: 512 };
+  let batches = 0;
+  let entered!: () => void;
+  const waiting = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  const run = vi.fn(async (_owner: string, _settings: Settings, input: { data: string }, signal: AbortSignal) => {
+    const data = JSON.parse(input.data);
+    batches++;
+    if (batches === 2) {
+      expect(data.before[0].translation).toBe("Bonjour Alice.");
+      entered();
+      await new Promise<void>((_, reject) => signal.addEventListener("abort", () => reject(new Error("cancelled"))));
+    }
+    return JSON.stringify({ cues: data.cues.map((c: { id: number }) => ({ id: c.id, text: "Bonjour Alice." })) });
+  });
+  const task = translate("cancel", piece, small, run);
+  await waiting;
+  const job = jobs("cancel")[0];
+  expect(job.progress).toBeGreaterThan(0);
+  await expect(manage("intruder", "cancel", job.id)).rejects.toThrow("Unknown job");
+  await manage("cancel", "cancel", job.id);
+  await expect(task).rejects.toThrow("Cancelled");
+  expect(jobs("cancel")[0].state).toBe("cancelled");
+  expect(await translate("cancel", piece, small, run, true)).toContain("Bonjour");
+  expect(JSON.parse(run.mock.calls[2][2].data).cues[0].id).toBe(job.progress + 1);
+});
+it("serves cached Apple retail SRT through the add-on pipeline and keeps AI disabled", async () => {
+  const app = createApp().listen(0);
+  await new Promise((resolve) => app.once("listening", resolve));
+  const native = globalThis.fetch;
+  vi.stubGlobal("fetch", async () => Response.json({}));
+  const prefix =
+    "/" +
+    sealSettings({
+      installation: "apple-only",
+      languages: ["Portuguese (BR)"],
+      itunes: true,
+      allowMachine: false,
+      hearingImpaired: "include",
+      gestdown: false,
+      animetosho: false,
+      thesubtitledb: false,
+      tsukihime: false,
+      aninzb: false
+    });
+  const base = "http://127.0.0.1:" + (app.address() as AddressInfo).port;
+  const owner = ownerOf(prefix);
+  save(owner, "settings", { ...defaults, ...apple });
+  const req = { type: "movie", id: "tt0000042", imdbId: "tt0000042" };
+  await itunes(owner, req, ["portuguese (br)"], apple, async () => [track]);
+  try {
+    const rows = (await (await native(base + prefix + "/subtitles/movie/" + req.id + ".json")).json()).subtitles;
+    expect(rows).toHaveLength(1);
+    expect(rows[0].label).toMatch(/iTunes · pt-br/);
+    expect(await (await native(rows[0].url)).text()).toContain("00:00:01,001 --> 00:00:03,003");
+    expect(jobs(owner)).toEqual([]);
+  } finally {
+    app.close();
+  }
+});
+it("never retries an expired plan with an API credential", async () => {
+  save("expired", "grant", { refresh: "first", client: "test", expires: 0, scopes: ["chatgpt.tokens.use.direct"] });
+  const refresh = vi.fn(async () => new Response(null, { status: 401 }));
+  vi.stubGlobal("fetch", refresh);
+  await expect(translate("expired", source, { ...s, backend: "codex", codexModel: "fake" })).rejects.toThrow("Sign in again");
+  expect(refresh).toHaveBeenCalledOnce();
+});
+
+it("keeps a slow job alive past the player deadline and serves the completed text on reselection", async () => {
+  save("slow", "settings", s);
+  const offer = { path: "/download/example", version: cacheKey(s), from: source.from, to: source.to, verified: true };
+  let release!: (response: Response) => void;
+  const waiting = new Promise<Response>((resolve) => { release = resolve; });
+  const provider = vi.fn(() => waiting);
+  vi.stubGlobal("fetch", provider);
+  const result = await translated("slow", offer, source.text, false, Date.now() - 15000);
+  expect(result).toEqual({ pending: true });
+  expect(jobs("slow")[0].state).toBe("running");
+  release(Response.json({ choices: [{ message: { content: good } }] }));
+  const again = await translated("slow", offer, source.text, false, Date.now());
+  expect(again).toEqual({ body: expect.stringContaining("Bonjour") });
+  expect(provider).toHaveBeenCalledOnce();
+  expect(jobs("slow")[0].state).toBe("done");
+});
+
+it("uses the explicitly selected plan after three retryable API failures", async () => {
+  const calls: string[] = [];
+  const run = async (_owner: string, backend: Settings) => {
+    calls.push(backend.backend);
+    if (backend.backend === "api") throw new Retryable("timeout");
+    expect(backend.codexAuth).toBe("plan");
+    return good;
+  };
+  await translate("fallback", source, { ...s, codexAuth: "key", fallbackPlan: true, codexModel: "synthetic" }, run);
+  expect(calls).toEqual(["api", "api", "api", "codex"]);
+});
+
+it("rejects ASS events with text followed by other fields", () => {
+  expect(() => prepare("Format: Start, Text, End\nDialogue: 0:00:02.03,Hello,0:00:05.99", true)).toThrow("Unsupported ASS");
 });

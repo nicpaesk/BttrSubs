@@ -1,5 +1,5 @@
 import type { RequestHandler } from "express";
-import { cacheKey, readJsonCache, writeJsonCache } from "../cache.js";
+import { cacheKey, readJsonCache, writeFileWhole, cachePath } from "../cache.js";
 import { languageTitle, sameLanguage } from "../langcodes.js";
 import { languageLabel } from "../variants.js";
 import type { Language, Profile } from "../profile.js";
@@ -49,7 +49,7 @@ export async function offers(p: Profile, base: string, s: Settings, targets: Lan
       const path = url.pathname.slice(p.prefix.length) + url.search;
       const offer: Offer = { path, from: languageLabel(pick.code!), to: languageLabel(target.code), version: cacheKey(s), verified: pick.verified };
       const id = cacheKey([owner, offer]);
-      await writeJsonCache(folder(owner), id, offer, 86400 * 3);
+      await writeFileWhole(cachePath(folder(owner), id + ".json"), JSON.stringify({ expiresAt: Date.now() + 3 * 86400000, data: offer }));
       const label = [
         s.mode === "demand" ? "AI translation on demand" : "AI translation",
         pick.verified ? "Synced source" : undefined,

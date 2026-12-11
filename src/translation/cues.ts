@@ -12,12 +12,14 @@ const tags = /<\/?(?:i|b|u|s|font)(?:\s+[^>]*)?>|\{\\[^}]*\}|\\[Nnh]|[♫♪]|\n
 // Ordinal ids are unique even for files whose author restarted numbering.
 export function prepare(raw: string, ass: boolean) {
   if (Buffer.byteLength(raw) > 4_000_000) throw new Problem("Subtitle too large");
+  const newline = raw.includes("\r\n") ? "\r\n" : "\n";
   const parts = raw.split(ass ? /(\r?\n)/ : /(\r?\n(?:[ \t]*\r?\n)+)/);
   const cues: Cue[] = [];
   const slots: { index: number; prefix: string; suffix: string }[] = [];
   let columns = 9;
   for (const [index, part] of parts.entries()) {
-    if (ass && /^format:/i.test(part) && /,\s*Text\s*$/i.test(part)) {
+    if (ass && /^format:/i.test(part) && /,\s*Text\s*(?:,|$)/i.test(part)) {
+      if (!/,\s*Text\s*$/i.test(part)) throw new Problem("Unsupported ASS fields");
       columns = part.split(",").length - 1;
       if (columns < 3 || columns > 32) throw new Problem("Unsupported ASS fields");
     }
@@ -47,7 +49,7 @@ export function prepare(raw: string, ass: boolean) {
       if (translated.length !== slots.length) throw new Problem("Incomplete result");
       const result = parts.slice();
       slots.forEach(({ index, prefix, suffix }, i) => {
-        result[index] = prefix + translated[i].replace(/\n/g, raw.includes("\r\n") ? "\r\n" : "\n") + suffix;
+        result[index] = prefix + translated[i].replace(/\n/g, newline) + suffix;
       });
       return result.join("");
     }
@@ -60,7 +62,7 @@ export function validate(data: string, batch: Cue[]): string[] {
   const byId = new Map(values.map((v) => [v.id, v.text]));
   return batch.map((c) => {
     const v = byId.get(c.id);
-    if (typeof v !== "string" || !v.trim() || v.length > Math.max(300, c.text.length * 6) || /-->|[\x00-\x08\x0b-\x1f]|\n\s*\n/.test(v))
+    if (typeof v !== "string" || !v.trim() || v.length > Math.max(300, c.text.length * 6) || /-->|[\x00-\x08\x0b-\x1f\u2028\u2029]|\n\s*\n/.test(v))
       throw new Error();
     if (JSON.stringify(v.match(tags)) !== JSON.stringify(c.text.match(tags))) throw new Error();
     if (/[<>{}]/.test(v.replace(tags, "")) || !v.replace(tags, "").trim()) throw new Error();

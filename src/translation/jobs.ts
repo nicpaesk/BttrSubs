@@ -265,6 +265,9 @@ export async function manage(owner: string, action: string, id: string) {
   if (action === "retry" && ["failed", "cancelled"].includes(job.state)) {
     const source = load<Source>(owner, "retry-" + id);
     if (!source) throw new Problem("Select the track again");
-    void translate(owner, source, settingsFor(owner), request, true).catch(() => {});
+    const settings = settingsFor(owner);
+    if (!enabled(settings) || job.backend !== channel(settings)) throw new Problem("Backend changed. Reopen the title to select a new track.");
+    if (running.length >= settings.concurrency || active.size >= 8) throw new Problem("Translation busy. Retry shortly.");
+    void translate(owner, source, settings, request, true).catch(() => {});
   }
 }

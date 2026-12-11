@@ -15,7 +15,7 @@ import { jobs, manage, totals, usage, testConnection, channel } from "./jobs.js"
 function page() {
   return `<!doctype html><html lang="en"><head>${pageHead("iTunes & AI · BttrSubs", { styles: ["extras.css"] })}</head>
   <body><main class="extras">
-  <nav><a href="../configure">‹ Configuration</a><a href="/dashboard">Dashboard</a></nav>
+  <nav><a href="../configure">‹ Configuration</a><a href="/dashboard">Dashboard</a><a href="https://github.com/nicpaesk/BttrSubs/tree/feature/itunes-ai" rel="noreferrer">Source code</a></nav>
   <h1>iTunes &amp; AI translation</h1>
   <p>Changes apply only to this install link. Keep it private. Anyone with the link can request tracks.</p>
   <form id="extras" autocomplete="off">
@@ -49,7 +49,7 @@ function page() {
   <div data-show="plan">
     <p>Eligible accounts only. ChatGPT plan limits and purchased credits may apply. Check your <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer">ChatGPT usage</a>. A remote server needs a loopback tunnel as described in the guide.</p>
     <button class="btn" type="button" data-do="login">Sign in / reauthorize</button>
-    <a id="signin" hidden rel="noopener noreferrer" target="_blank">Continue to OpenAI ↗</a>
+    <a id="signin" hidden rel="noopener noreferrer" target="_blank">Continue with ChatGPT ↗</a>
   </div>
   <div data-show="either"><label>Codex model ID<input name="codexModel" list="models"></label>
     <p id="auth"></p><button class="btn" type="button" data-do="logout">Sign out</button></div>
@@ -93,7 +93,17 @@ export function dashboard(router: Router) {
   router.get(path, gate, (_req, res) => {
     res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" }).type("html").send(page());
   });
-  router.post(path, gate, checkLimit, express.json({ limit: "24kb" }), async (req, res) => {
+  // Parser errors can quote part of the submitted JSON, including credentials.
+  const parse = express.json({ limit: "24kb" });
+  router.post(path, gate, checkLimit, (req, res, next) => {
+    parse(req, res, (error) => {
+      if (error || !req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
+        res.status(400).json({ error: "Invalid settings request" });
+        return;
+      }
+      next();
+    });
+  }, async (req, res) => {
     res.set("Cache-Control", "no-store");
     if (!sameOrigin(req) || !req.is("application/json") || !res.locals.token || !res.locals.profile || isPaused(res.locals.profile.name)) {
       res.sendStatus(403);

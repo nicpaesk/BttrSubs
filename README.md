@@ -7,9 +7,6 @@
 <p align="center"><b>Smooth, buttery subtitles. Synced better.</b></p>
 
 <p align="center">
-  <a href="https://github.com/jager-gg/BttrSubs/actions/workflows/test.yml"><img alt="Tests" src="https://github.com/jager-gg/BttrSubs/actions/workflows/test.yml/badge.svg"></a>
-  <a href="https://github.com/jager-gg/BttrSubs/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/jager-gg/BttrSubs?label=release&color=e3b440"></a>
-  <a href="https://github.com/jager-gg/BttrSubs/pkgs/container/bttrsubs"><img alt="Image on ghcr.io" src="https://img.shields.io/badge/image-ghcr.io%2Fjager--gg%2Fbttrsubs-15171b"></a>
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-e3b440"></a>
 </p>
 
@@ -19,6 +16,8 @@
 </p>
 
 BttrSubs is a self-hosted subtitle addon for [AIOStreams](https://github.com/Viren070/AIOStreams). It finds subtitles for what you're playing and retimes each one to your exact file. It was built for anime watched in English dub, and it works for any film or series.
+
+**Fork based on upstream v1.6.2.** [Set up iTunes movie subtitles and AI translation](docs/itunes-ai.md). Both start off. Each installation can choose a conventional LLM API, a local model or Codex with an eligible account. Cloud translation sends dialogue to the selected provider and can incur charges.
 
 ## Features
 
@@ -38,7 +37,7 @@ How matching, ranking and syncing work is in [docs/how-it-works.md](docs/how-it-
 - Docker with Compose.
 - AIOStreams, your own or a public instance. BttrSubs uses it to find the file you're playing, so each person needs an AIOStreams configuration.
 - An address that AIOStreams and your players can reach. Use HTTPS if Stremio apps will use it: Stremio's web app only loads subtitles over HTTPS.
-- Optional: a free [SubSource](https://subsource.net/api), [SubDL](https://subdl.com/panel/api) or [Wyzie Subs](https://sub.wyzie.io/redeem) key per person. The other sources need no key.
+- Optional: a free [SubSource](https://subsource.net/api), [SubDL](https://subdl.com/panel/api) or [Wyzie Subs](https://sub.wyzie.io/redeem) key per person. The optional iTunes movie source needs a TMDB credential. See the [provider guide](docs/itunes-ai.md) for AI credentials.
 
 BttrSubs uses about 30 MB of memory when idle. Most .mkv files are timed from their index, which is about 1 MB and takes about a second. Other files take about 10 seconds of CPU and a read of roughly 14% of the file.
 
@@ -46,11 +45,13 @@ BttrSubs has no telemetry: it reports nothing about your server, its configurati
 
 ## Installation
 
-BttrSubs is published as an image (`ghcr.io/jager-gg/bttrsubs`, amd64 and arm64). You need the compose file and the settings file:
+Build this branch from source with Docker Compose. The upstream image does not include these additions.
 
 ```bash
-git clone https://github.com/jager-gg/BttrSubs.git
+git clone --branch feature/itunes-ai https://github.com/nicpaesk/BttrSubs.git
 cd BttrSubs
+git remote add upstream https://github.com/jager-gg/BttrSubs.git
+git remote set-url --push upstream DISABLED
 cp .env.example .env
 cp docker-compose.example.yml docker-compose.yml
 ```
@@ -68,12 +69,13 @@ ADDON_PASSWORD=       # optional, for /configure
 Start it:
 
 ```bash
-docker compose up -d
+docker compose up -d --build
+docker compose ps
 ```
 
 Then open `<PUBLIC_BASE_URL>/configure`.
 
-To build it yourself, swap `image` for `build: .` in `docker-compose.yml` (both lines are there) and run `docker compose up -d --build`. The tests run during the build, so a broken build never starts.
+After saving, open **iTunes & AI translation** on the last page or from the dashboard's configuration list. See [settings, migration and headless sign-in](docs/itunes-ai.md).
 
 ## Setting up a configuration
 
@@ -275,13 +277,13 @@ docker exec bttr-subs node dist/debugMark.js status
 ## Backups and updates
 
 - Back up `CONFIG_SECRET`. Without it, every install URL stops working.
-- Back up `links/` and `settings.json` in the cache volume. `links/` holds settings edited from the configure page and the configurations paused or deleted on the dashboard. `settings.json` holds settings changed on the dashboard. `stats/` holds the dashboard's history, and everything else rebuilds itself. Compose names the volume `<folder>_bttr-subs-cache`:
+- Back up `links/`, `settings.json`, `private/` and `codex/` in the cache volume. Encrypt backups and restrict their access. The last two directories can hold encrypted credentials and dedicated CLI logins. `links/` holds settings edited from the configure page and the configurations paused or deleted on the dashboard. `settings.json` holds settings changed on the dashboard. `stats/` holds the dashboard's history, and everything else rebuilds itself. Compose names the volume `<folder>_bttr-subs-cache`:
 
   ```bash
-  docker run --rm -v "$(docker volume ls -q --filter label=com.docker.compose.volume=bttr-subs-cache)":/c:ro -v "$PWD":/out alpine sh -c 'cd /c && tar -czf /out/bttr-subs-backup.tgz $(ls -d links stats settings.json 2>/dev/null)'
+  docker run --rm -v "$(docker volume ls -q --filter label=com.docker.compose.volume=bttr-subs-cache)":/c:ro -v "$PWD":/out alpine sh -c 'cd /c && umask 077 && tar -czf /out/bttr-subs-backup.tgz $(ls -d private codex links stats settings.json 2>/dev/null)'
   ```
 
-- Update with `docker compose pull && docker compose up -d`, or let an image updater such as Watchtower or Diun do it. The image tag `:1` follows every 1.x release, `:latest` follows everything, and an exact version such as `:1.0.0` stays put. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
+- Once using a published fork image, update with `docker compose pull && docker compose up -d`, or let an image updater such as Watchtower or Diun do it. The image tag `:1` follows every 1.x release, `:latest` follows everything, and an exact version such as `:1.0.0` stays put. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 - If you build from source, update with `git pull && docker compose up -d --build`. If the build fails, the running container keeps running.
 
 ## Troubleshooting

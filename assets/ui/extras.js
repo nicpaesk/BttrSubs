@@ -114,7 +114,7 @@
       if (data.url) {
         el("signin").href = data.url;
         el("signin").hidden = false;
-        return status("Follow Continue to OpenAI, then refresh here.");
+        return status("Follow Continue with ChatGPT, then refresh here.");
       }
       if (data.models) {
         el("models").replaceChildren(...data.models.map((name) => new Option(name, name)));

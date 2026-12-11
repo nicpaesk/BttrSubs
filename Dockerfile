@@ -1,34 +1,28 @@
-FROM node:22-bookworm-slim AS build
+FROM node:22-bookworm-slim AS base
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates python3 && rm -rf /var/lib/apt/lists/*
+
+FROM base AS build
 WORKDIR /app
 COPY package*.json ./
 # CPU runtime is bundled. Skip the optional CUDA download.
 RUN --mount=type=secret,id=proxy_ca if [ -f /run/secrets/proxy_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/proxy_ca; fi && ONNXRUNTIME_NODE_INSTALL=skip npm ci
-COPY tsconfig*.json vitest.config.ts ./
-COPY src ./src
-COPY adapters ./adapters
-COPY test ./test
-# The tests import scripts/score-metrics.ts (the score's line measures) and scripts/cross-pairs.ts
-# (the cross check's pairs), so scripts/ is copied for them; nothing in it ships.
-COPY scripts ./scripts
-# The logo routes are tested too. (Logo drafts are left out by .dockerignore.)
-COPY assets ./assets
-# The dashboard's What's new reads it, and its tests with it.
-COPY CHANGELOG.md ./
+# Keep the source, fixtures and assets in one layer even on Docker's VFS driver.
+RUN --mount=type=bind,target=/source cp -R /source/tsconfig*.json /source/vitest.config.ts \
+  /source/src /source/adapters /source/test /source/scripts /source/assets /source/CHANGELOG.md ./
 # The release workflow runs the tests natively before it builds the images (RUN_TESTS=false there, since
 # the arm64 image builds under emulation); a build from source runs them here, so a broken one never starts.
 ARG RUN_TESTS=true
-RUN if [ "$RUN_TESTS" = "true" ]; then npx vitest run test; fi && npm run build && npm prune --offline --omit=dev --ignore-scripts
+RUN if [ "$RUN_TESTS" = "true" ]; then python3 -m unittest discover -s test -p '*_test.py' && npx vitest run test; fi && npm run build && npm prune --offline --omit=dev --ignore-scripts
 # ONNX Runtime ships its native library for every platform; only this image's own is kept.
 RUN arch="$(node -p process.arch)" && cd node_modules/onnxruntime-node/bin/napi-v6 \
   && find . -mindepth 1 -maxdepth 1 -type d ! -name linux -exec rm -rf {} + \
   && find linux -mindepth 1 -maxdepth 1 -type d ! -name "$arch" -exec rm -rf {} +
 
-FROM node:22-bookworm-slim
+FROM base
 # ffmpeg/ffprobe read the anchor windows of the playing file. The header probe's bounded range requests
 # (-initial_request_size) need FFmpeg 8, which Debian doesn't package, so a static build is copied in;
 # its HTTPS reads check certificates against the system's store.
 COPY --from=mwader/static-ffmpeg:8.1.2 /ffmpeg /ffprobe /usr/local/bin/
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates python3 && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV NODE_ENV=production PORT=7000 CACHE_DIR=cache
 # glibc keeps freed memory per thread; these hand it back after the speech model's batches.
@@ -48,7 +42,11 @@ COPY LICENSE THIRD_PARTY_NOTICES.md CHANGELOG.md REVISION* ./
 COPY licenses ./licenses
 # The cache (and the edited links in it) belongs to the unprivileged node user; a new named volume
 # takes this ownership. A bind mount needs `chown 1000:1000` on the host, or compose's `user:`.
-RUN chmod 755 node_modules/@openai/codex-linux-*/vendor/*/bin/codex && mkdir -p cache && chown node:node cache
+# A source checkout may have a restrictive umask. Make packaged assets readable
+# by the runtime user without relaxing permissions on any private state.
+RUN chmod -R a+rX assets adapters licenses LICENSE THIRD_PARTY_NOTICES.md CHANGELOG.md package*.json \
+  && chmod 755 node_modules/@openai/codex-linux-*/vendor/*/bin/codex \
+  && mkdir -p cache && chown node:node cache
 USER node
 VOLUME ["/app/cache"]
 EXPOSE 7000

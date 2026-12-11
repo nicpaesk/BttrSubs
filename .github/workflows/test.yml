@@ -29,3 +29,13 @@ jobs:
           docker build --build-arg RUN_TESTS=false -t bttrsubs:check .
           docker run --rm bttrsubs:check python3 --version
           docker run --rm bttrsubs:check node_modules/.bin/codex --version
+          docker run --rm --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true bttrsubs:check node --input-type=module -e '
+            const { createApp } = await import("./dist/app.js");
+            const app = createApp().listen(7000, "127.0.0.1", async () => {
+              try {
+                const response = await fetch("http://127.0.0.1:7000/manifest.json");
+                if (!response.ok) process.exitCode = 1;
+              } finally {
+                app.close();
+              }
+            });'
