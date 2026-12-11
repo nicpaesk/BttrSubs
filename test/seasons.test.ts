@@ -255,17 +255,25 @@ describe("the season map", () => {
   });
 
   it("is none for a show with one entry, and none when any entry can't be read", async () => {
+    // A fast 503 from 9022 can finish the map while 9021 is still reading its
+    // cache. Keep this mock installed until that sibling request reaches it.
+    let sawSibling!: () => void;
+    const sibling = new Promise<void>((resolve) => { sawSibling = resolve; });
     vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("search=Show%20One.json")) return search([{ id: "kitsu:9011", type: "series", imdb_id: "tt0000983" }]);
       if (url.includes("search=Show%20Three.json")) return search([{ id: "kitsu:9021", type: "series", imdb_id: "tt0000984" }, { id: "kitsu:9022", type: "series", imdb_id: "tt0000984" }]);
-      if (url.endsWith("/meta/series/kitsu:9021.json")) return meta("Show Three", [], [[1, 1, 1]]);
+      if (url.endsWith("/meta/series/kitsu:9021.json")) {
+        sawSibling();
+        return meta("Show Three", [], [[1, 1, 1]]);
+      }
       if (url.endsWith("/meta/series/kitsu:9022.json")) return new Response("busy", { status: 503 });
       return new Response("not here", { status: 404 });
     });
     expect(await ids.seasonMap("tt0000983", async () => "Show One")).toBeUndefined();
     // A map missing an entry would read that entry's names as another's.
     expect(await ids.seasonMap("tt0000984", async () => "Show Three")).toBeUndefined();
+    await sibling;
   });
 
   it("is none, not a part of one, for a show the anime lists don't know, when the search's answer is full", async () => {

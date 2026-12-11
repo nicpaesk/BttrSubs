@@ -4,6 +4,8 @@ Both features start disabled. You can enable either one independently. One Compo
 
 ## Install or migrate
 
+**On Whatbox**, follow the [rootless installation and SSH callback guide](whatbox.md). The Docker commands and port forwarding below apply to Compose deployments only.
+
 Use Docker Compose v2 on Linux amd64 or arm64. For a fresh install run
 
 ```sh

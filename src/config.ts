@@ -130,6 +130,8 @@ export function envIsSet(name: (typeof ENV_ONLY)[number]): boolean {
 
 export const config = {
   port: envNumber("PORT", 7000),
+  /** Optional private Unix socket for a managed HTTPS proxy. Replaces the TCP listener. */
+  listenSocket: env.BTTR_LISTEN_SOCKET || undefined,
   /** The clock the dashboard shows times on (TIME_ZONE, an IANA name). The days it counts stay UTC days, as SubDL's do. */
   timeZone: fromEnv.timeZone ?? DEFAULTS.timeZone,
   /** The public address of this addon (no trailing slash): manifest and download URLs use it. */

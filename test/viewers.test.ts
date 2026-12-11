@@ -91,3 +91,11 @@ describe("the stream lookup", () => {
     expect(sent(fetch)).toBeNull();
   });
 });
+
+it("keeps the player address from a managed Unix socket proxy", () => {
+  const proxy = express();
+  proxy.set("trust proxy", 1);
+  const local = { ...request("", { "x-aiostreams-user-ip": "203.0.113.14" }), app: proxy, socket: {} } as unknown as Request;
+  expect(viewerAddress(local)).toBe("203.0.113.14");
+  expect(viewerAddress({ ...local, app } as unknown as Request)).toBeUndefined();
+});

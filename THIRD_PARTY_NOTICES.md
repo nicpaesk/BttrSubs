@@ -24,3 +24,7 @@ BttrSubs is built for [AIOStreams](https://github.com/Viren070/AIOStreams), a se
 * [jose](https://github.com/panva/jose) 6.1.3, MIT, [license](licenses/jose-MIT.md). Used for OpenID Connect ID token verification.
 * Python 3 and the standard library are provided by Debian Bookworm. The image retains Debian copyright files under /usr/share/doc. The adapter has no pip dependencies.
 * This product uses the TMDB API but is not endorsed or certified by TMDB. Apple, Apple TV and iTunes are trademarks of Apple Inc. Subtitle and catalogue rights remain with their owners.
+
+## Optional Whatbox installer
+
+The installer downloads separate upstream binaries directly into the user's checkout. [Node.js 22.24.0](https://nodejs.org/dist/v22.24.0/) includes its MIT license and third-party notices. [FFmpeg-Builds 8.1.3](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-11-30-12-45) is the GPL build with source and build instructions from [FFmpeg](https://ffmpeg.org/) and [FFmpeg-Builds](https://github.com/FFmpeg-Builds/FFmpeg-Builds). The downloaded archives retain their license files. The [Whatbox documentation](https://whatbox.ca/wiki/Managed_Links) describes Managed Links and is licensed under CC BY-SA 4.0.

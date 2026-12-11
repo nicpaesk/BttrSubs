@@ -2419,7 +2419,8 @@ export function createApp(): express.Express {
   // A reverse proxy's X-Forwarded-For and -Proto are believed only from proxies on this machine or a
   // private network (Docker, LAN): someone reaching the port directly can't pick their own address
   // to dodge the sign-in lockout.
-  app.set("trust proxy", "loopback, linklocal, uniquelocal");
+  // A private Unix socket has no remote IP. Trust only the adjacent managed proxy.
+  app.set("trust proxy", config.listenSocket ? 1 : "loopback, linklocal, uniquelocal");
   // No page of this server is drawn inside another site's frame, and no answer is read as another type
   // than it says: the dashboard and setup act on a click, and a framed page can be clicked through.
   app.use((_req, res, next) => {

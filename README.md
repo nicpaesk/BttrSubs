@@ -34,7 +34,7 @@ How matching, ranking and syncing work is in [docs/how-it-works.md](docs/how-it-
 
 ## Requirements
 
-- Docker with Compose.
+- [Whatbox with SSH, no root or Docker](docs/whatbox.md), or Docker with Compose.
 - AIOStreams, your own or a public instance. BttrSubs uses it to find the file you're playing, so each person needs an AIOStreams configuration.
 - An address that AIOStreams and your players can reach. Use HTTPS if Stremio apps will use it: Stremio's web app only loads subtitles over HTTPS.
 - Optional: a free [SubSource](https://subsource.net/api), [SubDL](https://subdl.com/panel/api) or [Wyzie Subs](https://sub.wyzie.io/redeem) key per person. The optional iTunes movie source needs a TMDB credential. See the [provider guide](docs/itunes-ai.md) for AI credentials.
@@ -44,6 +44,10 @@ BttrSubs uses about 30 MB of memory when idle. Most .mkv files are timed from th
 BttrSubs has no telemetry: it reports nothing about your server, its configurations or what was played. ONNX Runtime, the library that runs the speech model and the one that reads picture subtitles, sends usage data to Microsoft by default. BttrSubs turns that off (`ORT_DISABLE_TELEMETRY=1`) in its image and in its code, so it is off however you run it.
 
 ## Installation
+
+**Whatbox** — use the [rootless installer and Managed Links guide](docs/whatbox.md). It includes startup, updates and ChatGPT sign-in over SSH.
+
+### Docker Compose
 
 Build this branch from source with Docker Compose. The upstream image does not include these additions.
 

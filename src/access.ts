@@ -240,7 +240,7 @@ setInterval(() => {
 // ---------- the login page ----------
 
 function cookie(req: Request, value: string, maxAgeSeconds: number): string {
-  return [`${COOKIE}=${value}`, "Path=/", `Max-Age=${maxAgeSeconds}`, "HttpOnly", "SameSite=Lax", ...(req.secure ? ["Secure"] : [])].join("; ");
+  return [`${COOKIE}=${value}`, "Path=/", `Max-Age=${maxAgeSeconds}`, "HttpOnly", "SameSite=Lax", ...(req.secure || (config.listenSocket && config.publicBaseUrl?.startsWith("https://")) ? ["Secure"] : [])].join("; ");
 }
 
 /**

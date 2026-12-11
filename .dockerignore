@@ -16,3 +16,5 @@ assets/*-icon*
 assets/*.prompt.md
 **/__pycache__
 **/*.pyc
+
+.whatbox/

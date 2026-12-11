@@ -56,7 +56,8 @@ const publicAddress = (value: string | undefined): string | undefined => {
 export function viewerAddress(req: Request): string | undefined {
   const peer = req.socket?.remoteAddress;
   const trusted = req.app?.get("trust proxy fn") as ((address: string, hop: number) => boolean) | undefined;
-  if (peer && trusted?.(peer, 0)) {
+  const managedSocket = !peer && req.app?.get("trust proxy") === 1;
+  if (managedSocket || (peer && trusted?.(peer, 0))) {
     for (const [name, list] of ADDRESS_HEADERS) {
       const value = req.get(name);
       if (!value) continue;

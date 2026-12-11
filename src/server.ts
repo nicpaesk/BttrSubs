@@ -34,9 +34,25 @@ await startStats();
 startCleanup();
 startUpdateChecks();
 
-createApp().listen(config.port, () => {
-  console.log(`BttrSubs listening on :${config.port}; configure at ${config.publicBaseUrl ?? "<PUBLIC_BASE_URL>"}/configure, dashboard at /dashboard`);
+// Managed Links on Whatbox can connect directly to a user-owned socket.
+const socket = config.listenSocket;
+if (socket) {
+  if (!socket.startsWith("/") || Buffer.byteLength(socket) > 107) throw new Error("Use an absolute socket path up to 107 bytes.");
+  process.umask(0o077);
+}
+const listener = createApp().listen(socket ?? config.port, () => {
+  console.log(`BttrSubs listening on ${socket ?? ":" + config.port}; configure at ${config.publicBaseUrl ?? "<PUBLIC_BASE_URL>"}/configure, dashboard at /dashboard`);
   // Only the owner's own instance is reached at another address than its public one.
   const own = config.ownAiostreams ? ` (yours, ${config.ownAiostreams}, is reached at ${config.aiostreamsBase})` : "";
   console.log(`AIOStreams accepted from: ${config.allowedAiostreams.join(", ") || "none"}${own}`);
 });
+
+// Closing the listener unlinks the socket. Bound shutdown even during long downloads.
+if (socket) {
+  const close = () => {
+    listener.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 5000).unref();
+  };
+  process.once("SIGTERM", close);
+  process.once("SIGINT", close);
+}
