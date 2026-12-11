@@ -18,6 +18,7 @@ jobs:
 
   image:
     needs: test
+    if: github.repository_owner != 'jager-gg'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

@@ -1,9 +1,9 @@
 name: Test
 
-# On every push to main, on pull requests, by hand, and before a release (release.yml).
+# On every push to main or a feature branch, on pull requests, by hand, and before a release (release.yml).
 on:
   push:
-    branches: [main]
+    branches: [main, 'feature/**']
   pull_request:
   workflow_dispatch:
   workflow_call:
@@ -17,7 +17,15 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: ONNXRUNTIME_NODE_INSTALL=skip npm ci
+      - run: python3 -m unittest discover -s test -p '*_test.py'
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+      - name: Smoke-build the service on feature branches and pull requests
+        if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/feature/')
+        run: |
+          docker build --build-arg RUN_TESTS=false -t bttrsubs:check .
+          docker run --rm bttrsubs:check python3 --version
+          docker run --rm bttrsubs:check node_modules/.bin/codex --version
