@@ -20,6 +20,7 @@ jobs:
       - run: ONNXRUNTIME_NODE_INSTALL=skip npm ci
       - run: python3 -m unittest discover -s test -p '*_test.py'
       - run: npm run typecheck
+      - run: node --check assets/ui/trackers.js
       - run: npm test
       - run: npm run build
 
