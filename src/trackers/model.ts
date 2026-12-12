@@ -12,7 +12,6 @@ export type Account = {
   priority: number;
   retain: boolean;
   ai: boolean;
-  pages: string;
 };
 export type Query = StremioSubtitleRequest & {
   imdbId: string;
@@ -41,7 +40,8 @@ export interface Provider {
   name: string;
   origin: string;
   forum?: string;
-  pages?: boolean;
+  sessionCookies?: boolean;
+  accepts?(type: string, wanted: string[]): boolean;
   fields: Record<string, string>;
   description: string;
   connect(client: Client): Promise<void>;
@@ -89,7 +89,7 @@ export function languageOf(raw: string) {
     "simplified chinese": "zh-hans",
     "spanish (latin america)": "es-419"
   };
-  return Object.hasOwn(aliases,name) ? addonLanguage(aliases[name]) : addonLanguage(name);
+  return Object.hasOwn(aliases, name) ? addonLanguage(aliases[name]) : addonLanguage(name);
 }
 
 export function episodeFits(name: string, q: Query, required = false) {
@@ -116,24 +116,4 @@ export function titleFits(name: string, q: Query, imdb?: string) {
       return title && (normalized + " ").startsWith(title + " " + q.year + " ");
     })
   );
-}
-
-export function releasePages(raw: string, origin: string) {
-  const entries = raw
-    .split(/\r?\n/)
-    .map((x) => x.trim())
-    .filter(Boolean);
-  if (entries.length > 200) throw new TrackerError("format");
-  return entries.map((line) => {
-    const [id, link, extra] = line.split("=");
-    if (
-      extra !== undefined ||
-      !/^tt\d{5,12}(?::\d{1,4}:\d{1,5})?$/.test(id) ||
-      !link?.startsWith(origin + "/") ||
-      !/^\/torrent\/\d+(?:-[\p{L}\p{N}._%~-]+)?\/?$/u.test(link.slice(origin.length)) ||
-      /%(?![89a-f]\w)/i.test(link)
-    )
-      throw new TrackerError("format");
-    return { id, path: link.slice(origin.length) };
-  });
 }

@@ -1,3 +1,7 @@
+import { titrari } from "./titrari.js";
+import { subsynchro } from "./subsynchro.js";
+import { subdivx } from "./subdivx.js";
+import { planetdp } from "./planetdp.js";
 import { yify } from "./yify.js";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
@@ -8,13 +12,11 @@ import { publicHttpsUrl } from "../net.js";
 import { load, save, Problem } from "../translation/store.js";
 import { hdbits } from "./hdbits.js";
 import { karagarga } from "./karagarga.js";
-import { avistaz } from "./avistaz.js";
-import { cinemaz } from "./cinemaz.js";
 import { unit3d } from "./unit3d.js";
-import { releasePages, TrackerError, type Account, type Provider } from "./model.js";
+import { TrackerError, type Account, type Provider } from "./model.js";
 import { sessionFor } from "./client.js";
 
-export const providers = [karagarga, hdbits, avistaz, cinemaz, unit3d, yify];
+export const providers = [karagarga, hdbits, unit3d, yify, titrari, subsynchro, subdivx, planetdp];
 export function approvedSites() {
   return (process.env.TRACKER_UNIT3D_ORIGINS ?? "")
     .split(",")
@@ -39,25 +41,15 @@ export function parseAccount(p: Provider, v: Record<string, unknown>, old?: Acco
     const value = typeof field === "string" && field ? field : old?.origin === origin ? (old.credentials[k] ?? "") : "";
     if (!value && !label.includes("optional")) throw new Problem("Missing " + label);
     if (/[\x00-\x1f\x7f]/.test(value) || value.length > 8192) throw new Problem("Invalid credential");
-    if (k === "cookie" && !value.split(";").every((x) => /^\s*[\w.-]+=[\x21-\x7e]*\s*$/.test(x)))
-      throw new Problem("Use name=value cookie pairs separated by a semicolon.");
     credentials[k] = value;
   }
   const enabled = v.enabled === true;
   const priority = Number(v.priority ?? 0);
   if (!Number.isInteger(priority) || Math.abs(priority) > 10) throw new Problem("Priority must be between −10 and 10.");
   if (enabled && v.permission !== true) throw new Problem("Confirm authorization for subtitle access and automation.");
-  const pages = !p.pages ? "" : v.pages ? String(v.pages) : (old?.pages ?? "");
-  if (p.pages) {
-    try {
-      if (!releasePages(pages, origin).length) throw new Error();
-    } catch {
-      throw new Problem("Enter IMDb IDs and matching HTTPS release pages, one per line. No query strings.");
-    }
-  }
   const retain = v.retain === true;
   if (v.ai && !retain) throw new Problem("AI needs permission for private caching and derivative translations.");
-  return { id: p.id, scope: randomBytes(12).toString("hex"), enabled, priority, credentials, origin, pages, retain, ai: v.ai === true };
+  return { id: p.id, scope: randomBytes(12).toString("hex"), enabled, priority, credentials, origin, retain, ai: v.ai === true };
 }
 
 type Entry = { expires: number; value: unknown };

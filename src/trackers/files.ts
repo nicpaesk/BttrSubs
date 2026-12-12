@@ -1,3 +1,4 @@
+import { Worker } from "node:worker_threads";
 import AdmZip from "adm-zip";
 import { crc32, inflateRawSync } from "node:zlib";
 import { decodeSubtitle } from "../text.js";
@@ -44,8 +45,16 @@ function unpack(data: Buffer, t: Ticket) {
     )
       reject();
   }
+  const member = choose(zip.getEntries(), t);
+  const compressed = member.getCompressedData();
+  const buf = member.header.method === 8 ? inflateRawSync(compressed, { maxOutputLength: max }) : compressed;
+  if (buf.length !== member.header.size || crc32(buf) !== member.header.crc >>> 0) reject();
+  return buf;
+}
+
+function choose<T extends { entryName: string; isDirectory: boolean; header: { size: number } }>(entries: T[], t: Ticket): T {
   // Prefer a labelled file over guessing by byte count in multilingual packs.
-  const labelled = zip.getEntries().map((entry) => {
+  const labelled = entries.map((entry) => {
     const tag = entry.entryName.match(
       /(?:^|[ ._\/-])(pt[-_.]?br|pt[-_.]?pt|pob|brazilian portuguese|zh[-_.]?(?:hans|hant|cn|tw)|[a-z]{2,3}|english|french|spanish|german|italian|portuguese)(?:[._-](?:forced|sdh|hi))?\.[a-z]{3}$/i
     )?.[1];
@@ -56,7 +65,10 @@ function unpack(data: Buffer, t: Ticket) {
     };
   });
   const own = labelled.filter((item) => item.lang === t.language);
-  const candidates = (own.length ? own : labelled.filter((item) => !item.lang)).map((item) => item.entry);
+  const genericSpanish = t.language.startsWith("spanish (") ? labelled.filter((item) => item.lang === "spanish") : [];
+  const candidates = (own.length ? own : genericSpanish.length ? genericSpanish : labelled.filter((item) => !item.lang)).map(
+    (item) => item.entry
+  );
   const member = selectEntry(candidates, t.season, t.episode);
   if (!member || !/\.(srt|vtt|ass|ssa|sub)$/i.test(member.entryName)) reject();
   if (
@@ -65,16 +77,50 @@ function unpack(data: Buffer, t: Ticket) {
     !episodeMarkerMatches(member.entryName, t.season, t.episode)
   )
     reject();
-  const compressed = member.getCompressedData();
-  const buf = member.header.method === 8 ? inflateRawSync(compressed, { maxOutputLength: max }) : compressed;
-  if (buf.length !== member.header.size || crc32(buf) !== member.header.crc >>> 0) reject();
-  return buf;
+  return member;
 }
 
-export function subtitleFile(data: Buffer, t: Ticket) {
+type RarMember = { entryName: string; isDirectory: false; header: { size: number }; bytes: Int8Array };
+let workers = 0;
+async function unrar(data: Buffer, t: Ticket, signal: AbortSignal) {
+  if (workers >= 2) throw new TrackerError("busy");
+  if (data.length > 8 * 1024 * 1024) reject();
+  signal.throwIfAborted();
+  const worker = new Worker(new URL(import.meta.url.endsWith(".ts") ? "./rar-worker.ts" : "./rar-worker.js", import.meta.url), {
+    workerData: Uint8Array.from(data),
+    env: {},
+    execArgv: [],
+    resourceLimits: { maxOldGenerationSizeMb: 48 }
+  });
+  workers++;
+  const stop = AbortSignal.any([signal, AbortSignal.timeout(3500)]);
+  try {
+    const entries = await new Promise<RarMember[]>((resolve, reject) => {
+      worker.once("error", reject);
+      worker.once("exit", () => reject(new Error()));
+      worker.once("message", resolve);
+      stop.addEventListener("abort", () => reject(new Error()), { once: true });
+    });
+    return Buffer.from(choose(entries, t).bytes);
+  } catch {
+    return reject();
+  } finally {
+    await worker.terminate();
+    workers--;
+  }
+}
+
+export async function attachmentFile(data: Buffer, t: Ticket, signal: AbortSignal) {
+  if (data.subarray(0, 6).equals(Buffer.from("526172211a07", "hex"))) {
+    return subtitleFile(await unrar(data, t, signal), { ...t, pack: false }, true);
+  }
+  return subtitleFile(data, t);
+}
+
+export function subtitleFile(data: Buffer, t: Ticket, extracted = false) {
   try {
     if (data.length > 8 * 1024 * 1024) reject();
-    if (data.subarray(0, 4).equals(Buffer.from("504b0304", "hex"))) data = unpack(data, t);
+    if (!extracted && data.subarray(0, 4).equals(Buffer.from("504b0304", "hex"))) data = unpack(data, t);
     else if (t.pack) reject();
     if (!data.length || data.length > max) reject();
     const text = decodeSubtitle(data, t.language)

@@ -25,8 +25,6 @@ import { distinctTracks } from "../src/trackers/dedup.js";
 import { subtitleFile } from "../src/trackers/files.js";
 import { karagarga } from "../src/trackers/karagarga.js";
 import { hdbits } from "../src/trackers/hdbits.js";
-import { avistaz } from "../src/trackers/avistaz.js";
-import { cinemaz } from "../src/trackers/cinemaz.js";
 import { unit3d } from "../src/trackers/unit3d.js";
 import { yify } from "../src/trackers/yify.js";
 
@@ -70,14 +68,12 @@ function mockHDB() {
   });
 }
 
-it("validates credentials, prevents accidental retention and disallows cross-site release pages", () => {
+it("validates credentials, prevents accidental retention and restricts UNIT3D origins", () => {
   expect(activeAccounts("new")).toEqual([]);
   expect(() => parseAccount(hdbits, {})).toThrow(/Username/);
   expect(() => parseAccount(hdbits, { ...settings, permission: false })).toThrow(/authorization/);
   expect(() => parseAccount(hdbits, { ...settings, priority: 11 })).toThrow(/Priority/);
   expect(() => parseAccount(hdbits, { ...settings, ai: true, retain: false })).toThrow(/permission/);
-  for (const bad of ["https://cinemaz.to/torrent/23", "https://avistaz.to/torrent/23?token=s", "https://avistaz.to/torrent/3-..%2fother"])
-    expect(() => client(avistaz, { pages: q.id + "=" + bad, cookie: "session=1" })).toThrow();
   vi.stubEnv("TRACKER_UNIT3D_ORIGINS", "https://localhost,http://untrusted.test,https://approved.test");
   expect(() => client(unit3d, { origin: "https://localhost", token: "abc" })).toThrow();
   expect(() => client(unit3d, { origin: "https://other.test", token: "abc" })).toThrow();
@@ -156,29 +152,7 @@ it("HDBits uses TVDB plus season and rejects another episode or commentary", asy
   expect(episodeFits("Winter 2x03", ep, true)).toBe(true);
   expect(episodeFits("Winter 1x03", ep, true)).toBe(false);
 });
-it.each([avistaz, cinemaz])("parses $name authorized maps, checks the release and never follows external links", async (p) => {
-  const c = client(p, {
-    cookie: "session=secret",
-    pages: q.id + "=" + p.origin + "/torrent/123-film\n" + q.id + ":2:3=" + p.origin + "/torrent/456-series"
-  });
-  const mock = get().mockImplementation(async (path) => {
-    if (path === "/rules") return Buffer.from("<body>Rules</body>");
-    if (path === "/subtitles/8/download") return b;
-    const name = path.includes("456") ? "Winter 1962 S02E04" : "冬 1962 1080p BluRay";
-    return Buffer.from(
-      "<table><tr><td>Title</td><td>" +
-        name +
-        '</td></tr><tr><td>Subtitles</td><td><table><tr><td>English</td><td><a href="/subtitles/8">View</a><a href="/subtitles/8/download">English SDH</a></td></tr><tr><td>English</td><td><a href="//wrong.test/subtitles/42/download">external</a></td></tr></table></td></tr></table>'
-    );
-  });
-  await p.connect(c);
-  const files = await p.search(c, q);
-  expect(files).toHaveLength(1);
-  expect(records(p, c.account, q, files)[0].hearingImpaired).toBe(true);
-  expect(await p.download(c, files[0].path)).toEqual(b);
-  expect(await p.search(c, ep)).toEqual([]);
-  expect(mock.mock.calls[0][0]).toBe("/rules");
-});
+
 it("requires UNIT3D v1 permissions and rejects conflicting API identifiers", async () => {
   vi.stubEnv("TRACKER_UNIT3D_ORIGINS", "https://sub.test");
   const c = client(unit3d, { token: "fake", origin: "https://sub.test" });
@@ -405,6 +379,22 @@ it("serves protected links through Express, respects opt-in and denies foreign, 
     const response = await send("save", settings);
     expect(response.status).toBe(200);
     expect(await response.text()).not.toContain(settings.passkey);
+    const kept = accounts(owner);
+    const retired = ["avistaz", "cinemaz"].map((id) => ({
+      ...client(hdbits).account,
+      id,
+      credentials: { cookie: "old-session" },
+      pages: "old-page"
+    }));
+    save(owner, "tracker-accounts", [...kept, ...retired]);
+    save(retired[0].scope, "session", { cookies: { main: { auth: "secret" } } });
+    expect(activeAccounts(owner)).toEqual(kept);
+    const status = await (await send("status")).json();
+    expect(status.retired).toBe(true);
+    expect(JSON.stringify(status.providers)).not.toMatch(/avistaz|cinemaz|old-session|old-page/i);
+    expect((await (await send("purge-retired")).json()).retired).toBe(false);
+    expect(accounts(owner)).toEqual(kept);
+    expect(sessionFor(retired[0].scope).cookies).toEqual({});
     const encrypted = readFileSync(cachePath("private", cacheKey(owner), cacheKey("tracker-accounts")));
     expect(encrypted.includes(settings.passkey)).toBe(false);
     const rows = await list();

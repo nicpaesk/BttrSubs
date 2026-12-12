@@ -24,10 +24,13 @@ export type Options = {
   json?: object;
   login?: boolean;
   file?: boolean;
+  referer?: string;
+  // Only for a known public response shape, one same-origin GET at most.
+  redirectPath?: RegExp;
 };
 
 // Recheck DNS on each connection. Pin the verified address without changing SNI,
-// host or certificate validation. Never forward a request across a redirect.
+// host or certificate validation. Redirects require a provider-specific path allowlist.
 export async function exchange(url: URL, headers: Record<string, string>, body: string | undefined, signal: AbortSignal, max: number) {
   signal.throwIfAborted();
   const addresses = await Promise.race([
@@ -37,7 +40,7 @@ export async function exchange(url: URL, headers: Record<string, string>, body: 
   if (!addresses.length || addresses.some((a) => privateAddress(a.address))) throw new TrackerError("network");
   signal.throwIfAborted();
   const address = addresses[0];
-  return new Promise<{ status: number; cookies: string[]; retry?: string; data: Buffer }>((resolve, reject) => {
+  return new Promise<{ status: number; cookies: string[]; retry?: string; location?: string; data: Buffer }>((resolve, reject) => {
     const req = request(
       url,
       {
@@ -62,6 +65,7 @@ export async function exchange(url: URL, headers: Record<string, string>, body: 
             status: res.statusCode ?? 0,
             cookies: res.headers["set-cookie"] ?? [],
             retry: res.headers["retry-after"],
+            location: res.headers.location,
             data: Buffer.concat(chunks)
           })
         );
@@ -89,7 +93,7 @@ export class Client {
   }
   private async reserve() {
     const { session: s, account: a } = this;
-    const key = cacheKey([a.origin, a.credentials.username ?? a.credentials.token ?? a.credentials.cookie]);
+    const key = cacheKey([a.origin, a.credentials.username ?? a.credentials.token]);
     const now = Date.now();
     if (s.until > now) throw new TrackerError("limited");
     const calls = (windows.get(key) ?? s.calls).filter((t) => t > now - 60000);
@@ -111,14 +115,13 @@ export class Client {
     if (url.origin !== origin || url.username || url.password) throw new TrackerError("format");
     const { credentials: c } = this.account;
     const jar = this.jar(opt.forum);
-    const headers: Record<string, string> = { "User-Agent": c.agent || "BttrSubs/1.6 (subtitle client)", "Accept-Encoding": "identity" };
-    if (c.token) headers.Authorization = "Bearer " + c.token;
-    if (c.cookie && !Object.keys(jar).length) {
-      for (const pair of c.cookie.split(";")) {
-        const pos = pair.indexOf("=");
-        if (pos > 0) jar[pair.slice(0, pos).trim()] = pair.slice(pos + 1).trim();
-      }
+    const headers: Record<string, string> = { "User-Agent": "BttrSubs/1.6 (subtitle client)", "Accept-Encoding": "identity" };
+    if (opt.referer) {
+      const ref = new URL(opt.referer, origin);
+      if (ref.origin !== origin || ref.username || ref.password) throw new TrackerError("format");
+      headers.Referer = ref.href;
     }
+    if (c.token) headers.Authorization = "Bearer " + c.token;
     const cookie = Object.entries(jar)
       .map(([k, v]) => k + "=" + v)
       .join("; ");
@@ -144,10 +147,22 @@ export class Client {
         this.session.until = Date.now() + Math.max(1000, retryAfterMs(result.retry ?? null) ?? 60000);
         throw new TrackerError("limited");
       }
-      if (status === 403 && this.provider.id === "yify") throw new TrackerError("blocked");
+      if (opt.redirectPath && [301, 302, 303, 307, 308].includes(status) && result.location) {
+        const target = new URL(result.location, url);
+        if (
+          target.origin !== origin ||
+          target.username ||
+          target.password ||
+          target.hash ||
+          !opt.redirectPath.test(target.pathname + target.search)
+        )
+          throw new TrackerError("blocked");
+        return this.get(target.pathname + target.search, { file: opt.file, referer: path });
+      }
+      if (status === 403 && !Object.keys(this.provider.fields).length) throw new TrackerError("blocked");
       if (status === 401 || status === 403 || (status >= 300 && status < 400 && !opt.login)) throw new TrackerError("auth");
       if (status >= 400) throw new TrackerError(status === 404 ? "permission" : "network");
-      if (this.provider.forum || this.provider.pages) {
+      if (this.provider.forum || this.provider.sessionCookies) {
         for (const line of result.cookies) {
           const pair = line.match(/^([\w.-]+)=([^;\r\n]*)/);
           if (!pair || pair[1] === "__proto__") continue;
@@ -155,9 +170,12 @@ export class Client {
           else jar[pair[1]] = pair[2];
         }
       }
+      if (!opt.login && /<title>(?:Just a moment|Attention Required!)/i.test(data.toString("utf8", 0, 2048)))
+        throw new TrackerError("blocked");
       if (
         !opt.login &&
-        /<input[^>]+(?:type=["']?password|name=["']ips_password)|<title>Just a moment/i.test(data.toString("utf8", 0, 65536))
+        Object.keys(this.provider.fields).length > 0 &&
+        /<input[^>]+(?:type=["']?password|name=["']ips_password)/i.test(data.toString("utf8", 0, 65536))
       )
         throw new TrackerError("auth");
       return data;

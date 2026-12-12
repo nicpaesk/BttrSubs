@@ -6,7 +6,7 @@ import { load, save } from "../translation/store.js";
 import { Client, sessionFor } from "./client.js";
 import { access, activeAccounts, cacheGet, cachePut, privateRef, providers, scopeOf, workingDir } from "./accounts.js";
 import { identify, records } from "./search.js";
-import { subtitleFile } from "./files.js";
+import { attachmentFile } from "./files.js";
 import { TrackerError, type Account, type Provider } from "./model.js";
 
 const counters = { searches: 0, failed: 0, duration: 0, files: 0, hits: 0, misses: 0, syncs: 0, synced: 0 };
@@ -62,8 +62,7 @@ async function run<T>(owner: string, a: Account, kind: "test" | "file" | "search
     const s = c.session;
     if (s.until > Date.now()) throw new TrackerError("limited");
     try {
-      if (kind === "test" || ((s.expires ?? 0) <= Date.now() && (p.pages || (p.forum && !c.jar(true).pass_hash) || !p.origin)))
-        await p.connect(c);
+      if (kind === "test" || ((s.expires ?? 0) <= Date.now() && ((p.forum && !c.jar(true).pass_hash) || !p.origin))) await p.connect(c);
       const result = await work(c, p);
       signal.throwIfAborted();
       if (!active()) throw new TrackerError("missing");
@@ -142,8 +141,8 @@ export function trackerLookups(owner: string, r: StremioSubtitleRequest, wanted:
   return activeAccounts(owner)
     .filter(
       (a) =>
-        (!["karagarga", "yify"].includes(a.id) || r.type === "movie") &&
-        (!a.pages || a.pages.includes((r.type === "movie" ? r.imdbId : [r.imdbId, r.season, r.episode].join(":")) + "="))
+        providers.find((p) => p.id === a.id)?.accepts?.(r.type, wanted) !== false &&
+        (!["karagarga", "yify"].includes(a.id) || r.type === "movie")
     )
     .map(
       (a) =>
@@ -170,7 +169,7 @@ export async function trackerFile(owner: string, ref: string) {
     }
     count(a.scope, { misses: 1 });
     return run(owner, a, "file", async (c, p) => {
-      const result = subtitleFile(await p.download(c, ticket.path), ticket);
+      const result = await attachmentFile(await p.download(c, ticket.path), ticket, c.signal);
       c.signal.throwIfAborted();
       access(owner, ref);
       const file = join(dir, ref + result.ext);

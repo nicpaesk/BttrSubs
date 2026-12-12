@@ -20,6 +20,7 @@
       throw new Error("Open a saved configuration and sign in again, or retry later.");
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Request failed");
+    cleanup.hidden = !result.retired;
     return result.providers;
   }
 
@@ -58,13 +59,6 @@
       el.autocomplete = "new-password";
       if (p.configured) el.placeholder = "Leave unchanged";
     }
-    if (p.pages) {
-      const pages = field(inputs, "pages", "Release pages · IMDb ID, equals sign, full URL", "textarea");
-      pages.rows = 4;
-      const link = "https://" + p.id + ".to/torrent/";
-      pages.placeholder = "tt1234567=" + link + "123-film\n" + "tt1234567:1:2=" + link + "456-show";
-      add(inputs, "p", (p.linked || 0) + " saved links. Leave blank to keep them or supply a complete replacement list.");
-    }
     const priority = field(inputs, "priority", "Priority for equally good matches (−10 to 10)", "number");
     priority.min = -10;
     priority.max = 10;
@@ -94,7 +88,7 @@
           p.enabled
             ? p.error ||
               (p.expires > Date.now()
-                ? (p.id === "yify" ? "Reachable" : "Authenticated") + " · local check valid until " + time(p.expires)
+                ? (!Object.keys(p.fields).length ? "Reachable" : "Authenticated") + " · local check valid until " + time(p.expires)
                 : p.checked
                   ? "Recheck due"
                   : "Not tested")
@@ -156,6 +150,21 @@
     }
     return form;
   }
+  const cleanup = add(box, "button", "Erase retired provider data");
+  cleanup.hidden = true;
+  cleanup.className = "btn";
+  cleanup.onclick = async () => {
+    if (!confirm("Erase saved AvistaZ and CinemaZ credentials, sessions, cached files and translations for this install link?")) return;
+    cleanup.disabled = true;
+    try {
+      await send("purge-retired");
+      status.textContent = "Retired provider data removed.";
+    } catch (e) {
+      status.textContent = e.message;
+    } finally {
+      cleanup.disabled = false;
+    }
+  };
   send("status")
     .then((providers) => providers.forEach((p) => box.append(draw(p))))
     .catch((e) => {

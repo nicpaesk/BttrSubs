@@ -1,6 +1,6 @@
 # Tracker Subtitle Sources
 
-BttrSubs can look up subtitle attachments directly from Node.js. Each saved install link has its own accounts, settings, session state and private files. **All six options start disabled.** Neither a tracker account nor an AI subscription is needed for ordinary BttrSubs use. The existing iTunes adapter is unchanged.
+BttrSubs can look up subtitle attachments directly from Node.js. Each saved install link has its own accounts, settings, session state and private files. **All sources here start disabled.** Neither a tracker account nor an AI subscription is needed for ordinary BttrSubs use. The existing iTunes adapter is unchanged.
 
 ## Upgrade on Whatbox
 
@@ -44,16 +44,35 @@ For an upgrade, use the same Compose project, named volume or bind mount at `/ap
 
 ## Compatibility matrix
 
-The public site checks below were unauthenticated GETs on 2026-12-12 from one network. HTTP numbers describe a page response or redirect, not account validity or a working subtitle service. **All six new adapters have deterministic mock tests. No private login, subscription inference or end-to-end live subtitle download was verified in this work.** A verified protocol and a site's permission to automate it are separate questions.
+Public checks were made without login on 2026-12-12 from one network. HTTP status alone cannot establish that an account or download works. All listed adapters have deterministic tests. No private tracker account was used. Confirm permission to automate access separately.
 
 | Source and public response | Subtitle discovery and media | Authentication and connection test | Languages and verification |
 |---|---|---|---|
 | Karagarga and forum, both 200 | Completed approved movie translation entries and their forum attachments. No TV. | Tracker username/password plus optional separate forum credentials. Tests both logins. **Forum robots disallows crawling. Obtain explicit permission for automation on both sites before use.** | English is the reference implementation's documented language. Other unambiguous supported row labels are accepted and tested synthetically. Account required. |
 | HDBits, 302 | Movies by IMDb and episodes by TVDB series ID and season. The official JSON subtitle call needs a release ID from a constrained identifier lookup. Only attachments are fetched. | Username and passkey. Test runs the IMDb lookup for `tt0120737`. | Recognized flags, including `uk` for English, `br` for Brazilian Portuguese, `gr` for Greek, `cn` and `hk` for Chinese variants. No inferred Ukrainian from `uk`. Account required. |
-| AvistaZ, 200 | Mapped movie or individual episode release pages with independent downloads | Authorized session cookie and optional matching User-Agent. Test checks `/rules` without following a redirect. | Recognized labels, including Asian languages and regional variants. Authorized release page required for retrieval. |
-| CinemaZ, 200 | Mapped international movie or episode release pages with independent downloads | Same method as AvistaZ, with a separate CinemaZ account and cookie jar | Recognized attachment labels. Authorized release page required for retrieval. |
 | UNIT3D subtitle API v1, site-dependent | ID-filtered movie or episode search, including identified ZIP packs, on approved instances with the extension | Bearer key. Requires a successful `/api/subtitles/status` with search and download permissions | ISO language codes. [Proposal 5599](https://github.com/HDInnovations/UNIT3D/pull/5599) was open at review. No named deployment assumed. Requires a compatible host and key. |
 | YIFY Subtitles, 200 | Public movie release subtitle community. IMDb listing, individual detail page, then ZIP. Separate from any video tracker. | No credentials. Test checks the public homepage. | Recognized language names, SDH and ratings. Live [Nosferatu listing](https://yifysubtitles.ch/movie-imdb/tt0013442) parsed five entries in four languages, and a detail page exposed a ZIP. ZIP access returned HTTP 403 with a challenge. No workaround attempted. |
+
+### External subtitle hosts
+
+The [PassThePopcorn subtitle manager](https://passthepopcorn.me/wiki.php?action=article&id=102#subtitlemanager) requires release language information. Uploaders may also link to approved external hosts. BttrSubs queries the sources independently. It sends nothing to PTP and cannot guarantee an exact copy of a member's link.
+
+The first four entries use the existing source controls. For the next four, open **Tracker Subtitle Sources** on the saved configuration, enable the sources you want, review their permissions and select **Save** followed by **Test connection**. Each runs in Node.js. The test checks the public page for unauthenticated sites or makes one authenticated search for SubX. A successful connection alone cannot establish file availability. Add the relevant language to your profile or preferred translation sources.
+
+| PTP host | How to enable it | Support and evidence |
+|---|---|---|
+| OpenSubtitles | OpenSubtitles in ordinary sources | Existing V3+ integration with optional OpenSubtitles.com API search. No direct import of .org links. |
+| SubDL | SubDL in ordinary sources with your key | Existing API search and downloads. Review PTP's linked forum guidance before posting links there. |
+| Addic7ed | Gestdown in ordinary sources | Existing indirect TV episode coverage. No direct Addic7ed account or movie integration. |
+| Subtitle Cat | Subtitle Cat alongside another source | Existing title-based lookup and machine-translation policy. |
+| Titrari | Titrari, no credentials | Romanian and English movies and episodes by IMDb. Reads the search form and result HTML. Preserves translator credits and requires an episode match inside a season archive. |
+| SubSynchro | SubSynchro, no credentials | French movies. Checks up to two title spellings and the year. Reads up to five release pages with files, prioritizing the playing filename. |
+| Subdivx | Subdivx via SubX | Spanish films and episodes. Generate a key with [SubX](https://subx-api.duckdns.org/docs/getting-started/authentication/) and enter it only in this provider's password field. The independent index receives the IMDb ID, media type and season when available. Choose generic Spanish to include unlabelled results. Regional choices require evidence in the description. [SubX limits](https://subx-api.duckdns.org/docs/guides/rate-limits/) apply. Public health returned OK. Credentialed search and downloads were tested only with mocks. |
+| PlanetDP | PlanetDP, no credentials | Movie and episode pages by IMDb. Turkish, English and other recognized labels. Reads public HTML and submits the site's own download form within the same session. Mock-tested only. The site returned HTTP 403 here. Leave off where blocked. |
+| Podnapisi | Unavailable | The www hostname had no DNS record and the apex had no A record at review. See [catalog status](https://github.com/LavX/bazarr-provider-catalog/blob/feb51a6/docs/provider-notes/podnapisi.md). |
+| Subscene | Retired | Listed as defunct by PTP. No verified replacement for its old link targets. |
+
+The compiled adapters were tested with public responses on Node 22.24.0 and in live searches and downloads through a test transport using the development network’s required HTTPS proxy. The ordinary direct HTTPS client timed out on this network. SubSynchro returned four French releases of *Seconds* (1966). One ZIP yielded 981 SRT cues. Titrari returned five Romanian matches for *Dune* (2021). One RAR5 yielded 1,187 SRT cues. Connectivity on a specific Whatbox IP and playback in a player remain unverified. No downloaded material is distributed.
 
 ### Additional communities investigated
 
@@ -61,14 +80,15 @@ For the unimplemented entries below, no reliable, authorized standalone subtitle
 
 | Candidate | Public response | Findings and decision |
 |---|---|---|
-| PassThePopcorn | passthepopcorn.me 200 | PTPAPI reads subtitle options from metadata. No independently downloadable subtitle API established. |
-| Cinematik | cinematik.net 302 | No verified automated method for individual community translations. |
+| PassThePopcorn | passthepopcorn.me 200 | Release subtitle labels and optional external links. See [external host coverage](#external-subtitle-hosts). |
+| Cinematik | cinematik.net 302 | Login page reports UNIT3D-rs. Subtitle API support unconfirmed. |
 | Secret Cinema | secret-cinema.pw 200 | No verified attachment contract, including for archival titles. |
-| AsianCinema | asiancinema.me 404 | Operational status unresolved. No confirmed API extension. |
+| AsianCinema | [eiga.moi](https://eiga.moi/) 200 | Login page reports UNIT3D v9.2.0. Its [web subtitle library](https://github.com/HDInnovations/UNIT3D/blob/v9.2.0/routes/web.php#L319-L327) does not establish deployment of the API extension. |
 | BeyondHD | beyond-hd.me 302 | Release metadata alone is insufficient to fetch subtitles. |
 | BroadcastTheNet | broadcasthe.net 200 | No verified subtitle-only episode endpoint. |
 | HD-Torrents | hd-torrents.org 200 | No confirmed independent attachment route or automation policy. |
-| PrivateHD | privatehd.to 200 | No validated equivalent to the AvistaZ and CinemaZ subtitle routes. |
+| PrivateHD | privatehd.to 200 | [API client](https://github.com/Jackett/Jackett/blob/master/src/Jackett.Common/Indexers/Definitions/Abstract/AvistazTracker.cs) reads subtitle language tags. No verified API for subtitle files. No HTML access implemented. |
+| AvistaZ and CinemaZ | Removed | Previous adapters required per-release page mappings and HTML parsing. A movie or series ID does not supply these pages. No independently verified attachment download API. |
 | ExoticaZ | exoticaz.to 200 | Network membership cannot establish the same attachment contract. |
 | AnimeTorrents | animetorrents.me 200 | No confirmed route for separate subtitle files. |
 | Blutopia | blutopia.cc 302 | No confirmation of subtitle API v1. No preset. |
@@ -81,20 +101,13 @@ For the unimplemented entries below, no reliable, authorized standalone subtitle
 | Anime Tosho | animetosho.org 200 | Existing native BttrSubs anime attachment integration retained. No duplicate provider. |
 | TsukiHime | No new probe | Existing BttrSubs anime subtitle archive support retained. |
 
+Upgrading from an earlier branch build immediately disables AvistaZ and CinemaZ and invalidates their playback references. If settings remain, **Erase retired provider data** appears in Tracker Subtitle Sources for that link. Confirm to erase those credentials, sessions, mappings, caches and derived translations without changing other sources. Revoke any previously used sessions on the tracker itself. Backups are unaffected.
+
 ### Account-specific details
 
 **Karagarga** uses the tracker search for completed entries, verifies title and year or an explicit IMDb match, and follows approved forum topics only. It tries up to three titles and scans at most three topics per lookup. The forum fields default to the tracker credentials if omitted. The tracker and forum have separate cookie jars. A missing form token, interactive challenge or expired login can block the operation. See the [forum crawler policy](https://forum.karagarga.in/robots.txt).
 
 **HDBits** checks up to six release IDs, ordered by evidence from the playing filename. It never requests torrent data. A series needs a positive TVDB ID and an episode-specific file or usable pack. Filename and size evidence are not treated as an OpenSubtitles hash.
-
-**AvistaZ and CinemaZ** require a session explicitly authorized for the deployment. Supply the session as `name=value` pairs separated by semicolons. Do not enter a password or access-control challenge token. The reference providers rely on a release-page URL from library history. A Stremio subtitle request has no reliable equivalent. Instead, supply your own authorized release pages in the matching provider's encrypted settings, one per line. Example syntax with fictitious identifiers follows.
-
-```text
-tt1234567=https://avistaz.to/torrent/123-film
-tt7654321:1:2=https://avistaz.to/torrent/456-show
-```
-
-For CinemaZ use `https://cinemaz.to/torrent/...`. Use the actual canonical page without query strings. The parser accepts up to 200 mappings per account and checks up to four pages per title or episode. Save a full replacement list to change mappings. An IMDb ID in the page, or a known title followed by the year, must agree. TV pages also need episode evidence. No general torrent search or title-only fallback is used. A session bound to another IP, two-factor prompt or challenge requires manual resolution with the site.
 
 **UNIT3D** requires the operator to set `TRACKER_UNIT3D_ORIGINS` to a comma-separated list of exact public HTTPS origins in `.env` and restart the service. Pick one approved origin per installation and enter a key issued by that site. The service sends IDs, selected languages and, when usable, the playing filename and size. It requests up to three pages of 50 results and checks returned IDs, type, episode and pack metadata. The proposed API documents 30 calls per minute per user. Do not enable a site unless its operator confirms support and permission.
 
@@ -104,7 +117,7 @@ For CinemaZ use `https://cinemaz.to/torrent/...`. Use the actual canonical page 
 ## Privacy, translation and storage
 
 - Keep `CONFIG_SECRET` and backups secure. Use HTTPS and a separate private installation per person. Do not share links or leave them in reverse-proxy access logs. Anyone with an install URL can use that installation's playback permissions. The administrator controls the server and can access its files.
-- Credentials, account mappings and session records use the existing server-side AES-256-GCM store. Users can replace secrets without reading them back. Requests use fixed origins, verified public DNS addresses, TLS, no redirect following and separate session state. The server alone constructs authenticated download URLs. Players receive opaque references bound to a link and provider configuration. No video, audio or torrent files are sent to a tracker by these adapters.
+- Credentials and session records use the existing server-side AES-256-GCM store. Users can replace secrets without reading them back. Requests use fixed origins, verified public DNS addresses, TLS and separate session state. Only SubSynchro and PlanetDP can follow one explicitly allowed same-origin redirect to a public page or attachment. The server alone constructs authenticated download URLs. Players receive opaque references bound to a link and provider configuration. No video, audio or torrent files are sent to a tracker by these adapters.
 - An active account, current server-side ticket and valid local authentication check are required to serve a private file, including from cache. Successful checks have a ten-minute local validity window. **This is not a guaranteed remote session expiry time.** An upstream revocation might only be noticed on the next remote request. A rejected login invalidates local authorization. Refresh the list to renew a stale check. Replace expired account credentials or cookies and test again. Do not keep refreshing a challenged site.
 - **Private storage** and **AI translation** are separate opt-ins. With storage off, lookup records stay in process memory, with temporary working files in a private directory under the operating system's temporary folder. Session state, account settings and counters remain encrypted on disk. A temporary file ticket lasts up to 30 minutes. Idle workspaces are swept every minute and on normal exit. A crash or forced termination can leave temporary files on a non-tmpfs host. Use a private temporary area and protect server storage. If even temporary working copies or persistent login state are prohibited, do not enable the source.
 - Turn storage on only when permitted. Search metadata is encrypted. Working subtitles and sync outputs are regular files in a private provider directory. Saved file tickets last up to 24 hours. Old private metadata and outputs are subject to the existing daily cleanup, with two days for metadata and 14 days for working files and translations. These are age thresholds for unused files, not a deletion deadline. Use **Clear cache** to invalidate immediately. A backup may still contain prior data.
@@ -119,22 +132,22 @@ Requests for the same search or file share work inside a single account. Operati
 
 | Symptom | Action |
 |---|---|
-| Connection succeeds but no tracks appear | Refresh after the background search finishes. Check language and HI settings, embedded-track preference, episode ID and edition. On AvistaZ and CinemaZ verify the saved release page. Check that the mapped page has its own subtitle downloads. |
+| Connection succeeds but no tracks appear | Refresh after the background search finishes. Check language and HI settings, embedded-track preference, episode ID and edition. For SubSynchro check title and year. For SubX try generic Spanish. |
 | Login rejected, interactive challenge or HTTP 403 | Stop and review the site's policy. Update an authorized session or key when appropriate. No CAPTCHA solver, proxy workaround, sign-in bypass or challenge automation is included. |
 | HTTP 429 or outage | Wait for the displayed cooldown. The client honors Retry-After, backs off on transient lookup errors and pauses after repeated failures. Login submissions and file downloads are not automatically replayed on failure. |
 | Missing or expired track | Refresh the subtitle list. Changing provider settings, disabling, clearing or removing an account invalidates old references. Check the original link is still active. |
 | Translation missing | Check the two permissions, source languages, AI mode, limits and model. A forced-only or machine-translated source is ineligible. A fallback translation is suppressed when an acceptable target track exists. |
-| Invalid file | Supported text includes SRT, WebVTT, ASS and SSA. A text SUB with recognized timings can work. Bitmap SUB/IDX, frame-number MicroDVD, SUP, RAR, 7z, encrypted archives, ambiguous TV packs, redirects and non-subtitle payloads are unsupported. |
+| Invalid file | Supported text includes SRT, WebVTT, ASS and SSA. A text SUB with recognized timings can work. Bitmap SUB/IDX, frame-number MicroDVD, SUP, 7z, encrypted archives, ambiguous TV packs, unapproved redirects and non-subtitle payloads are unsupported. |
 
 **Refresh status** reports the most recent local authentication result, cooldown, search count, failed searches, average search duration including queue time, successful downloads, combined search and file cache hit rate and timing success among played sync attempts. A dash means there are no observations. These are local counters for that provider configuration. They do not measure site-wide availability or grant permissions.
 
-ZIPs are never unpacked onto the filesystem by member name. The reader limits network payloads to 8 MiB, individual scripts to 4 MiB, total declared extraction to 32 MiB and archives to 128 entries. It rejects traversal, unsafe members, excessive expansion and invalid checksums. Episode selection uses BttrSubs' existing pack logic and explicit season and episode evidence for packs. Warm files are compared by normalized content, including cue times, styling, forced and hearing-impaired state. Distinct cuts or translations stay separate. Cold copies can both appear before their contents are available. No extra download is made solely for deduplication.
+ZIP and RAR members are read in memory. A maximum of two RAR workers run at once, each with a 3.5 second deadline. No additional system archive tools are required. The reader limits network payloads to 8 MiB, individual scripts to 4 MiB, total declared extraction to 32 MiB and archives to 128 entries. It rejects traversal, unsafe members, excessive expansion and invalid ZIP checksums. Episode selection uses BttrSubs' existing pack logic and explicit season and episode evidence for packs. Warm files are compared by normalized content, including cue times, styling, forced and hearing-impaired state. Distinct cuts or translations stay separate. Cold copies can both appear before their contents are available. No extra download is made solely for deduplication.
 
 ## Reference implementations
 
-The adapters were written in TypeScript against published request and response behavior. No Python provider is launched. The only new direct runtime dependency is the pinned MIT HTML parser. See [notices](../THIRD_PARTY_NOTICES.md).
+The adapters were written in TypeScript against published request and response behavior. No Python provider is launched. HTML parsing and RAR decoding use pinned npm dependencies. See [notices](../THIRD_PARTY_NOTICES.md).
 
 - [Bazarr](https://github.com/morpheus65535/bazarr/tree/bfe4593/custom_libs/subliminal_patch/providers) and [Bazarr+](https://github.com/LavX/bazarr/tree/3fae6e4) under GPLv3 supplied examples of provider selection, login, manual lookup, release history and archive handling.
 - The [MIT Bazarr+ Provider Catalog](https://github.com/LavX/bazarr-provider-catalog/tree/feb51a6/docs/provider-notes) documents the individual contracts and includes synthetic tests. Its UNIT3D contract was checked against the [proposed server implementation](https://github.com/HDInnovations/UNIT3D/pull/5599/files). No stock UNIT3D deployment is assumed to expose these routes.
 - [Subliminal](https://github.com/Diaoul/subliminal/tree/1a562d2/src/subliminal/providers) under MIT and [Sublarr](https://github.com/Abrechen2/sublarr/tree/14ff630/backend/providers/hub/bundles) under GPLv3 were cross-checked for additional independent sources. [Subflux](https://github.com/cplieger/subflux/tree/main/internal/provider/hdbits) under AGPLv3 documents additional HDBits language flags and API status handling. [PTPAPI](https://github.com/kannibalox/PTPAPI/blob/a47a431/src/ptpapi/api.py) was inspected for metadata versus independent downloads.
-- New synthetic fixtures and route tests live in [test/trackers.test.ts](../test/trackers.test.ts). Run `npm run typecheck`, `npm test`, `npm run build` and `npm run bench` when refreshing a contract. Recheck permissions with the site operator, avoid collecting real account data in fixtures and use the per-link connection test before enabling playback.
+- New synthetic fixtures and route tests live in [tracker tests](../test/trackers.test.ts) and [external host tests](../test/community-hosts.test.ts). Run `npm run typecheck`, `npm test`, `npm run build` and `npm run bench` when refreshing a contract. Recheck permissions with the site operator, avoid collecting real account data in fixtures and use the per-link connection test before enabling playback.

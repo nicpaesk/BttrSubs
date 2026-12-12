@@ -4,7 +4,9 @@ Each version is a tag (`v1.0.0`) with an image on GitHub's registry (`ghcr.io/ja
 
 ## [Unreleased]
 
-- Added optional native TypeScript subtitle sources for Karagarga, HDBits, AvistaZ, CinemaZ, the UNIT3D subtitle API extension and YIFY Subtitles. See [requirements and verification status](docs/trackers.md).
+- Added optional native TypeScript subtitle sources for Karagarga, HDBits, the UNIT3D subtitle API extension, YIFY Subtitles, Titrari, SubSynchro, Subdivx via SubX and PlanetDP. See [requirements and verification status](docs/trackers.md).
+- Added bounded RAR decoding in a worker for subtitle attachments.
+- Removed the AvistaZ and CinemaZ release-page adapters. Existing links can erase their saved data in Tracker Subtitle Sources.
 - Added encrypted per-link credentials, provider health, scoped private downloads, cache controls and separate opt-in for AI translation of permitted tracker subtitles.
 
 - Rootless Whatbox setup with a private Managed Links socket, local Node.js and FFmpeg binaries, and user-level restart commands.

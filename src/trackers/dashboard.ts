@@ -64,7 +64,14 @@ export function trackerDashboard(router: Router) {
         const owner = ownerOf(res.locals.profile.prefix);
         const { id, action, values } = req.body;
         const p = providers.find((p) => p.id === id);
-        if (action !== "status") {
+        // Old installs can erase removed providers without ever loading their adapters.
+        const retired = (a: { id: string }) => a.id === "avistaz" || a.id === "cinemaz";
+        if (action === "purge-retired") {
+          for (const a of accounts(owner).filter(retired)) {
+            revokeTracker(owner, a.scope);
+            replace(owner, a.id);
+          }
+        } else if (action !== "status") {
           if (!p) throw new Problem("Unknown tracker");
           const old = accounts(owner).find((a) => a.id === id);
           if (action === "test") {
@@ -87,6 +94,7 @@ export function trackerDashboard(router: Router) {
         }
         const all = accounts(owner);
         res.json({
+          retired: all.some(retired),
           providers: providers.map((p) => {
             const a = all.find((a) => a.id === p.id);
             const s = a && sessionFor(a.scope);
@@ -97,8 +105,6 @@ export function trackerDashboard(router: Router) {
               fields: p.fields,
               sites: p.origin ? undefined : approvedSites(),
               origin: p.origin ? undefined : a?.origin,
-              pages: p.pages,
-              linked: a?.pages.split(/\r?\n/).filter(Boolean).length,
               configured: !!a,
               enabled: !!a?.enabled,
               priority: a?.priority ?? 0,

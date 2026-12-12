@@ -42,7 +42,7 @@ The check uses a lock and launches only when missing. A manual `stop` disables t
 
 ## Enable optional features
 
-Use **Tracker Subtitle Sources** on the saved configuration for private tracker accounts and optional public communities. See [provider requirements and the compatibility matrix](trackers.md). Confirm that automated access from a shared seedbox IP is allowed before enabling any source. Keep permissions on your checkout and cache private. No extra software or services are required.
+Use **Tracker Subtitle Sources** on the saved configuration for private tracker accounts and optional public communities. See [provider requirements and the compatibility matrix](trackers.md). Confirm that automated access from a shared seedbox IP is allowed before enabling any source. Keep permissions on your checkout and cache private. No extra software or services are required. The [external subtitle host table](trackers.md#external-subtitle-hosts) explains which sources need a key. The installer pulls the RAR decoder through npm. After upgrading, use **Erase retired provider data** if the option appears and you want to delete old AvistaZ or CinemaZ settings and caches.
 
 Open **iTunes & AI translation** on the saved configuration. Changes here apply to that installation without restarting the server.
 
