@@ -40,6 +40,8 @@ beforeAll(async () => {
   cacheKey = (await import("../src/cache.js")).cacheKey;
   const { createApp } = await import("../src/app.js");
   const server = createApp().listen(0);
+  // Long fixture setup can race the loopback server closing a pooled connection.
+  server.keepAliveTimeout = 0;
   await new Promise((resolve) => server.once("listening", resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   close = () => server.close();

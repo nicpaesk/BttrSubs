@@ -172,13 +172,14 @@ async function ask(aid: number): Promise<AnidbAnime | undefined> {
   }
   const wait = lastAt + anidbPace.everyMs - Date.now();
   if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
-  lastAt = Date.now();
   s.asked++;
   await saveState();
   count("api.anidb");
   const query = new URLSearchParams({ request: "anime", client: String(config.anidbClient), clientver: String(config.anidbClientVer), protover: "1", aid: String(aid) });
   let xml: string;
   try {
+    // A slow state write must not shorten the gap between outgoing requests.
+    lastAt = Date.now();
     const response = await fetch(`${ANIDB_API}?${query}`, { headers: { "user-agent": "BttrSubs" }, signal: AbortSignal.timeout(anidbPace.timeoutMs) });
     xml = await response.text();
     if (!response.ok && !anidbError(xml)) throw new Error(`HTTP ${response.status}`);
