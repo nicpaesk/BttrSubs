@@ -3,6 +3,8 @@
  * (cached in downloads/), then the episode's file taken out of a pack and
  * stored as UTF-8 in subtitles/ under "<subtitle>-<season>-<episode>".
  */
+import { trackerFile } from "./trackers/index.js";
+import { privateRef } from "./trackers/accounts.js";
 import AdmZip from "adm-zip";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
@@ -28,6 +30,7 @@ import { bareEpisodeMarkerMatches, bareNumbers, episodeMarkerMatches, extractEpi
 
 /** The keys a download may need, from whoever asked for it. */
 export interface SourceKeys {
+  trackerOwner?: string;
   subsource?: string;
   subdl?: string;
   wyzie?: string;
@@ -275,7 +278,7 @@ export function listedPackHolds(names: string[], season: number | undefined, epi
 /** What picking a pack's file reads of each entry. */
 type PackEntry = { entryName: string; isDirectory: boolean; header: { size: number } };
 
-function selectEntry<T extends PackEntry>(entries: T[], season?: number, episode?: number, pick?: number): T | undefined {
+export function selectEntry<T extends PackEntry>(entries: T[], season?: number, episode?: number, pick?: number): T | undefined {
   const every = entries.filter((entry) => !entry.isDirectory && fileLooksLikeSubtitle(entry.entryName));
   const anEpisode = season !== undefined && Boolean(episode);
   // For an episode, files that each cover a run of episodes aren't candidates.
@@ -343,7 +346,7 @@ function missingFile(cacheStem: string): string {
  * "-p<pick>" after it when the pack's file is found by the subtitle's own count (selectArchiveEntry),
  * which can be another file of the same pack.
  */
-const stemOf = (ref: string | number, season: number | undefined, episode: number | undefined, pick?: number) =>
+export const stemOf = (ref: string | number, season: number | undefined, episode: number | undefined, pick?: number) =>
   `${cacheName(String(ref))}-${season ?? "movie"}-${episode ?? "full"}${pick !== undefined ? `-p${pick}` : ""}`;
 
 /** The format this subtitle is stored in for this episode (".ass", ".srt", …), once it has been downloaded. */
@@ -393,6 +396,7 @@ export function getCachedSubtitleFile(
   pick?: number,
   language?: string
 ): Promise<{ file: string; filename: string }> {
+  if (privateRef(String(ref))) return trackerFile(keys.trackerOwner ?? "",String(ref));
   // One at a time per stored file: two requests for the same episode's file share the work.
   const key = `${stemOf(String(ref), season, episode, pick)}|${language ?? ""}`;
   const running = storing.get(key);

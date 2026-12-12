@@ -20,7 +20,7 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     volumes:
-      # Cache, encrypted credentials, dedicated logins and edited links. Back it up with CONFIG_SECRET: links edited on their configure page live here.
+      # Cache, encrypted credentials and tracker sessions, dedicated logins and edited links. Back it up with CONFIG_SECRET: links edited on their configure page live here.
       - bttr-subs-cache:/app/cache
       # Subtitles of your own, listed and synced like any source's (README, "Subtitles kept on your
       # server"): one folder a title by IMDb id, one file an episode. Nothing else holds these files.

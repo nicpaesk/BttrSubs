@@ -1,3 +1,7 @@
+import { trackerDashboard, removeTrackers } from "./trackers/dashboard.js";
+import { trackerLookups, noteSync } from "./trackers/index.js";
+import { activeAccounts, permitted, privateRef } from "./trackers/accounts.js";
+import { distinctTracks, privateExt } from "./trackers/dedup.js";
 import { dashboard } from "./translation/dashboard.js";
 import { callback } from "./translation/oauth.js";
 import cors from "cors";
@@ -398,8 +402,16 @@ async function animeToshoFor(videoId: string, type: string, waitMs: number): Pro
   return Promise.race([work, new Promise<SubSourceSubtitle[]>((resolve) => setTimeout(() => resolve([]), waitMs).unref())]);
 }
 
+function sourceLabel(sub: RankedSubtitle): string {
+  if (!sub.tracker && sub.source !== "itunes") return "";
+  const provenance = sub.tracker ? (sub.machine ? "Machine" : sub.quality === 2 ? "Community" : "") : sub.locale;
+  const credit = sub.tracker && sub.contributors?.[0]?.displayname;
+  return [sub.tracker || "iTunes", provenance, credit, sub.forced && "Forced", sub.hearingImpaired && "SDH"].filter(Boolean).join(" · ") + " · ";
+}
+
 /** A source's name as the dashboard shows it, from a subtitle's ref. */
 function sourceOfRef(ref: string): string {
+  if (privateRef(ref)) return "Tracker subtitles";
   if (ref.startsWith("it")) return "iTunes";
   if (ref.startsWith("sd")) return "SubDL";
   if (ref.startsWith("os")) return "OpenSubtitles";
@@ -484,7 +496,7 @@ function playedFile(ref: string, video: string): Pick<ActivityDetail, "file" | "
 }
 
 function keysOf(profile: Profile): SourceKeys {
-  return { subsource: profile.subsourceKey || undefined, subdl: profile.subdlKey, wyzie: profile.wyzieKey };
+  return { trackerOwner: ownerOf(profile.prefix), subsource: profile.subsourceKey || undefined, subdl: profile.subdlKey, wyzie: profile.wyzieKey };
 }
 
 function profileOf(res: Response): Profile | undefined {
@@ -561,6 +573,7 @@ function addonRoutes(): express.Router {
   });
 
   dashboard(router);
+  trackerDashboard(router);
   router.get("/configure", configureGate, (req, res) => {
     res.set("Cache-Control", "no-store");
     res.set("Referrer-Policy", "no-referrer");
@@ -1044,6 +1057,7 @@ function addonRoutes(): express.Router {
       // Anime releases' own subtitle tracks, in every language picked (tsukihime.ts): anime only.
       tsukihimeWork ? source(tsukihimeWork, "TsukiHime") : Promise.resolve([]),
       profile.aninzb ? source(releaseTracksJob("aninzb", aninzbSubtitles), "aninzb") : Promise.resolve([]),
+      ...trackerLookups(aiOwner, asked, wanted, ai.tmdb, () => { partial = true; }).map(work => source(work, "Tracker subtitles")),
       ...profile.addons.map((addon) => inTime(noted(addonSubtitles(addon, asked, wanted)), [], "an added addon"))
     ]);
     // Subtitles matched to the file's hash, when there is one (unless that addon is added already),
@@ -1423,7 +1437,7 @@ function addonRoutes(): express.Router {
       console.log(
         `${who} subtitles ${stremioRequest.id} file=${stremioRequest.filename ?? "-"} results=0 (records tried: ${tried.map((m) => `s${m.season}`).join(",") || "none"}${left > 0 ? `; ${left} more not searched, no season map` : ""})`
       );
-      const age = partial ? 30 : forPictures ? PICTURES_LIST_KEPT_S : 300;
+      const age = activeAccounts(aiOwner).length ? 0 : partial ? 30 : forPictures ? PICTURES_LIST_KEPT_S : 300;
       res.set("Cache-Control", `max-age=${age}`);
       res.locals.activity = { kind: "list", what, result: partial ? "nothing yet (sites slow)" : "nothing found", detail: { ...(askedLate().length ? { late: askedLate() } : {}), sources: askedSources(), ...(aheadOf ? { ahead: true } : {}) } };
       count("lists.empty");
@@ -1457,12 +1471,14 @@ function addonRoutes(): express.Router {
       }))
     ].map((track) => {
       const [season, episode] = place(track.subtitle);
-      return { ...track, season, episode };
+      // Never replace a public (or AI) source with private text at download time.
+      const ordinary = (s: RankedSubtitle) => !track.subtitle.tracker && !s.tracker;
+      return { ...track, alts: track.alts.filter(ordinary), more: track.more.filter(ordinary), season, episode };
     });
     // A source that answered after this list's time: once it has, its subtitles stand behind this
     // list's tracks, ranked as the list ranks them, for a download whose listed ones all fail.
     if (playing) {
-      const asLate = (subtitles: RankedSubtitle[]) => subtitles.filter((sub) => !sub.sealedUrl).slice(0, LATE_ALTERNATES).map((sub) => ({ ref: refOf(sub), season: place(sub)[0], episode: place(sub)[1], pick: sub.pick }));
+      const asLate = (subtitles: RankedSubtitle[]) => subtitles.filter((sub) => !sub.sealedUrl && !sub.tracker).slice(0, LATE_ALTERNATES).map((sub) => ({ ref: refOf(sub), season: place(sub)[0], episode: place(sub)[1], pick: sub.pick }));
       for (const { name, found } of answers) {
         if (!lateSources.has(name) && !lateSources.has(`${name} (partly)`)) continue;
         void found
@@ -1852,13 +1868,19 @@ function addonRoutes(): express.Router {
         console.log(`${who} ${stremioRequest.id}: ${before - tracks.length} unsynced left out (this link lists synced only)`);
       }
     }
+    if (tracks.some(t => t.subtitle.tracker)) {
+      const unique = await distinctTracks(aiOwner, tracks);
+      for (let i=tracks.length-1;i>=0;i--) if (!unique.has(i)) {
+        tracks.splice(i,1);
+      }
+    }
     const syncedCount = tracks.filter(confirmed).length;
     const pendingCount = tracks.filter((t) => synced(t) && !confirmed(t)).length;
     const trackDetail = tracks.map((t) => ({
       lang: t.code ? languageTitle(t.code) : isCc(t) ? "English CC" : "English Dub",
       source: sourceOfRef(refOf(t.subtitle)),
       ref: refOf(t.subtitle),
-      release: (t.subtitle.releaseInfo ?? []).find(Boolean) ?? undefined,
+      release: t.subtitle.tracker ? undefined : (t.subtitle.releaseInfo ?? []).find(Boolean) ?? undefined,
       state: (playing ? (confirmed(t) ? "synced" : synced(t) ? "sync pending" : "not synced") : "no file") as "synced" | "sync pending" | "not synced" | "no file"
     }));
     res.locals.activity = {
@@ -1887,7 +1909,7 @@ function addonRoutes(): express.Router {
     if (profile.keepAss) {
       await Promise.all(
         tracks.map(async (t) => {
-          const ext = await storedSubtitleExt(refOf(t.subtitle), t.season, t.episode, t.subtitle.pick).catch(() => undefined);
+          const ext = t.subtitle.tracker ? privateExt(aiOwner,refOf(t.subtitle)) : await storedSubtitleExt(refOf(t.subtitle), t.season, t.episode, t.subtitle.pick).catch(() => undefined);
           // Not fetched yet: a source that names its format says what it will be, so a first play gets its styling too.
           if (ext === ".ass" || ext === ".ssa" || (ext === undefined && t.subtitle.styled)) asAss.add(t.subtitle);
         })
@@ -1899,12 +1921,17 @@ function addonRoutes(): express.Router {
         id: `bttrsub-${refOf(track.subtitle)}`,
         lang: sentLanguage(track),
         // Players and AIOStreams' and AIOMetadata's Jellyfin servers show label as the track's description.
-        label: (track.subtitle.source === "itunes" ? ["iTunes", track.subtitle.locale, track.subtitle.forced ? "Forced" : "", track.subtitle.hearingImpaired ? "SDH" : ""].filter(Boolean).join(" · ") + " · " : "") + trackLabel(track.code, confirmed(track) || audioOf.has(track.subtitle) ? true : synced(track) ? "pending" : playing ? "unsynced" : false, audioOf.get(track.subtitle), isCc(track), signsFound && !track.code && (synced(track) || track.alts.length > 0)),
+        label: sourceLabel(track.subtitle) + trackLabel(track.code, confirmed(track) || audioOf.has(track.subtitle) ? true : synced(track) ? "pending" : playing ? "unsynced" : false, audioOf.get(track.subtitle), isCc(track), signsFound && !track.code && (synced(track) || track.alts.length > 0)),
         url: downloadUrl(baseUrl, profile, track.subtitle, track.season, track.episode, synced(track) || track.alts.length ? playing : undefined, track.code, track.alts.map((alt) => ({ ref: refOf(alt), at: place(alt), pick: alt.pick })), asAss.has(track.subtitle), styleOf(track.code).up, styleOf(track.code).look, profile.keepAss)
       }));
     const visible = listed.filter((_,i) => !tracks[i].code || (!embeddedTargets.has(tracks[i].code!) && !sourceOnly.some(l => l.code === tracks[i].code)));
     const generated = await offers(profile, baseUrl, ai, targets.filter(t => !embeddedTargets.has(t.code)),
       tracks.map((track,i) => ({...track, url:listed[i].url, verified:confirmed(track), off:unsynced.has(track.subtitle)})));
+    if (tracks.some(t=>t.subtitle.tracker) || activeAccounts(aiOwner).length) {
+      res.set("Cache-Control", "private, no-store");
+      res.json({ subtitles: [...visible, ...generated], cacheMaxAge: 0, staleRevalidate: 0, staleError: 0 });
+      return;
+    }
     res.json({
       subtitles: [...visible, ...generated],
       cacheMaxAge: keepFor,
@@ -1937,6 +1964,11 @@ function addonRoutes(): express.Router {
       // Everything below, the subtitle's own fetch included, shares this one budget (see DOWNLOAD_BUDGET_MS).
       const deadline = Date.now() + DOWNLOAD_BUDGET_MS;
       let ref = param(req.params.subtitleId);
+      const tracker = privateRef(ref);
+      const owner = ownerOf(profile.prefix);
+      const allowed = () => !tracker || permitted(owner,ref,Boolean(res.locals.offer));
+      if (tracker) res.set("Cache-Control","private, no-store");
+      if (!allowed()) { res.sendStatus(404); return; }
       if (!/^(?:ss|sd|os)?[\w-]{1,64}$/.test(ref)) {
         res.status(400).send("Invalid subtitle id");
         return;
@@ -1974,7 +2006,7 @@ function addonRoutes(): express.Router {
       // ended since the list went out, or end now: what it found is the one sent.
       if (fileName && lang0 && asked("vid")) {
         const closer = await closerThan(profile.prefix, asked("vid"), lang0, fileName, ref, Math.min(CLOSER_WAIT_MS, deadline - Date.now() - CLOSER_LEAVE_MS));
-        if (closer && closer.ref !== ref) {
+        if (!tracker && closer && !privateRef(closer.ref) && closer.ref !== ref) {
           console.log(`download ${ref}: ${closer.ref} sits closer on the file (${Math.round(closer.near * 100)}% of its lines); it is the one sent`);
           count("downloads.closer");
           [ref, season, episode, pick] = [closer.ref, closer.season, closer.episode, closer.pick];
@@ -1995,6 +2027,7 @@ function addonRoutes(): express.Router {
         const match = late.ref === ref || alts.some((a) => a[1] === late.ref) ? null : altOf(`${late.ref}@${late.season ?? ""}:${late.episode ?? ""}${late.pick !== undefined ? `:${late.pick}` : ""}`);
         if (match) alts.push(match);
       }
+      alts = tracker ? [] : alts.filter(a => !privateRef(a[1]));
       // A subtitle file for this track. On a regional kind's track, one written in the other kind is
       // refused like one in another language (variants.ts), so the next in line takes its place.
       const fileFor = async (...args: Parameters<typeof getCachedSubtitleFile>) => {
@@ -2109,6 +2142,10 @@ function addonRoutes(): express.Router {
           count("downloads.sourceSilent");
           console.log(`download ${ref}: its source didn't answer, and nothing next in line could be had`);
         }
+      }
+      if (tracker && sourceSilent) {
+        res.set("Retry-After","20").status(503).send("Tracker subtitle unavailable. Refresh subtitles and check provider status.");
+        return;
       }
       const listedRef = param(req.params.subtitleId);
       let served = subtitle?.file ?? "";
@@ -2346,6 +2383,8 @@ function addonRoutes(): express.Router {
       const ordered = merged || asAss ? (keptInScreenOrder(laid)?.text ?? laid) : laid;
       // Then its right-to-left lines said to be so, for a renderer that lays every line out left to right (rtl.ts).
       const sentText = merged || asAss ? (readRightToLeft(ordered)?.text ?? ordered) : ordered;
+      if (!allowed()) { res.sendStatus(404); return; }
+      if (tracker && vid && file) noteSync(ref, !!usedSync && syncedWell(usedSync));
       if (res.locals.offer) {
         res.set("Cache-Control","no-store");
         if (notThisFile || unfound || (!usedSync && (res.locals.offer.verified || (profile.hideUnsynced && file)))) {
@@ -2356,6 +2395,7 @@ function addonRoutes(): express.Router {
           res.set("Retry-After","15").status(503).send("Translation in progress. Select the track again later."); return;
         }
         if ("error" in result) { res.status(422).send(result.error); return; }
+        if (!allowed()) { res.sendStatus(404); return; }
         res.locals.activity = {kind:"download",what,result:"AI translation"};
         res.type(asAss ? "text/x-ssa; charset=utf-8" : "text/plain; charset=utf-8").send(result.body);
         return;
@@ -2391,7 +2431,7 @@ function addonRoutes(): express.Router {
       // redo reaches a player that plays the same file again, for one quick request (the synced file is
       // stored). Past the hour, a player that supports it keeps its copy while this server can't be reached.
       const syncAsked = Boolean(profile.aiostreamsUrl && vid && type && file);
-      const keep = final && (!syncAsked || outcome.startsWith("synced"));
+      const keep = !tracker && final && (!syncAsked || outcome.startsWith("synced"));
       res.set("Cache-Control", keep ? "public, max-age=3600, stale-if-error=2592000" : "no-store");
       res.set("Content-Disposition", `inline; filename="${(subtitle?.filename ?? "subtitle.srt").replace(/"/g, "").replace(/\.(srt|ass|ssa|vtt)$/i, asAss ? ".ass" : ".srt")}"`);
       res.type(asAss ? "text/x-ssa; charset=utf-8" : "text/plain; charset=utf-8");
@@ -2524,7 +2564,7 @@ export function createApp(): express.Express {
       res.status(404).type("text").send("That configuration isn't known here any more. Reload the dashboard.");
       return;
     }
-    res.redirect(303, req.query.extras === "1" ? to + "/extras" : to);
+    res.redirect(303, req.query.trackers === "1" ? to + "/trackers" : req.query.extras === "1" ? to + "/extras" : to);
   });
 
   // Everything the dashboard changes: a POST, from the dashboard itself, by the admin (see adminWrite).
@@ -2672,7 +2712,9 @@ export function createApp(): express.Express {
   app.post("/dashboard/links/delete", ...body, ...adminWrite, linkAction((link, input) => {
     // The page asks first; the request repeats the link's id, so a stray click can't delete another.
     if (input.confirm !== link) return { error: "Confirm by naming the configuration", status: 400 };
+    const token = knownLinks()[link];
     const result = deleteLink(link);
+    if ("ok" in result && token) removeTrackers("/"+token);
     if ("ok" in result) console.log(`dashboard: link ${link} deleted`);
     return result;
   }));

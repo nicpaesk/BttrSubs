@@ -839,8 +839,10 @@ const RANKING: Array<(subtitle: RankedSubtitle) => number> = [
   (s) => s.quality ?? 1, // translation quality
   (s) => Number(Boolean(s.hashMatch)), // made for this very file (its hash), the closest fit there is
   (s) => s.editionFit ?? 0, // made for the file's cut (editionFit)
+  (s) => Number(Boolean(s.exactRelease)),
   (s) => s.releaseMatch ?? 0, // fit to the playing release
   (s) => Number(s.episodeExact), // names this exact episode
+  (s) => s.priority ?? 0,
   (s) => (s.rating?.good ?? 0) - (s.rating?.bad ?? 0), // net rating
   (s) => s.rating?.total ?? 0, // how many rated it
   (s) => s.downloads ?? 0,

@@ -10,6 +10,7 @@
  * moved from the track's timing onto those voices where the audio has been heard (refineBySpeech).
  * Reads of the file are held back when its host refuses them or the day's limit is spent (reads.ts).
  */
+import { privateRef, scopeOf, syncDir } from "./trackers/accounts.js";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -4014,6 +4015,8 @@ async function keptLines(filename: string, kind: LinesKind): Promise<KeptLines |
 }
 
 async function keepLines(filename: string, kind: LinesKind, source: string, lines: Cue[]): Promise<void> {
+  // Tracker timing may use the common anchors, but must never seed a shared map.
+  if (privateRef(path.parse(source).name)) return;
   if (standInFor(filename) || (await keptLines(filename, kind))) return;
   await writeWhole(linesFile(filename, kind), JSON.stringify({ source, lines: lines.map((c) => ({ start: c.start, end: c.end })) } satisfies KeptLines));
   linesSources.set(linesFile(filename, kind), source);
@@ -4148,6 +4151,7 @@ const TIMED_UNHEARD_FILES = 200;
 const TIMED_UNHEARD_EACH = 60;
 
 function noteTimedUnheard(filename: string, key: string, timed: TimedUnheard): void {
+  if (privateRef(path.parse(timed.source).name)) return;
   const ref = readingsRef(filename);
   const of = timedUnheard.get(ref) ?? new Map<string, TimedUnheard>();
   timedUnheard.delete(ref);
@@ -6304,7 +6308,8 @@ export function syncKey(ref: string | number, season: number | undefined, episod
   // The ref as every caller passes it ("ss123", "osar-456"): the key must not change, or every synced
   // result is made again. A pack's file found by the subtitle's own count (pick, see downloads.ts) can
   // be another file than the one found by the episode, so it has a key of its own.
-  return cacheKey({ kind: "synced", subtitleId: ref, season, episode, filename, version: SYNC_VERSION, ...(pick !== undefined ? { pick } : {}) });
+  const scope = privateRef(String(ref)) ? "tr" + scopeOf(String(ref)) + "_" : "";
+  return scope + cacheKey({ kind: "synced", subtitleId: ref, season, episode, filename, version: SYNC_VERSION, ...(pick !== undefined ? { pick } : {}) });
 }
 
 /** How near a line's start must be to a line start of the file's track to count as on it (SyncResult.near). */
@@ -6331,7 +6336,7 @@ export function nearShare(starts: number[], lines: number[]): number {
 /** How closely a subtitle synced to a file sits on it (SyncResult.near), from its kept result; undefined where that isn't known. */
 export async function knownNear(key: string): Promise<number | undefined> {
   try {
-    const done = JSON.parse(await readFile(path.join(cachePath("synced"), `${key}.json`), "utf8")) as SyncResult;
+    const done = JSON.parse(await readFile(path.join(syncDir(key), `${key}.json`), "utf8")) as SyncResult;
     // Nor while the file's track is being checked against its voices: how it sits on a track that may
     // be off them says nothing until they have been heard.
     if (done.anchors.length === 0 || done.noFit || done.speechPending || done.trackCheckPending) return undefined;
@@ -6352,7 +6357,7 @@ export async function knownNear(key: string): Promise<number | undefined> {
  */
 export async function knownSync(key: string, filename: string): Promise<"synced" | "speech" | "voices" | "unsynced" | "wrong" | "unknown"> {
   try {
-    const done = JSON.parse(await readFile(path.join(cachePath("synced"), `${key}.json`), "utf8")) as SyncResult;
+    const done = JSON.parse(await readFile(path.join(syncDir(key), `${key}.json`), "utf8")) as SyncResult;
     // Timed (or left) by a file's first five windows of speech while more was heard: once it has
     // been, this is to be synced again, so it isn't known yet. Asked before noFit: five windows can
     // find a subtitle not to be the file's (accountsForFile), and ten are judged again.
@@ -6408,7 +6413,7 @@ export function syncCaptions(
   }
   /** `by`: a subtitle that fits the file, to time these by its lines after they fit nothing in the file's own track (KeptLines, "fitting"). */
   const run = async (by?: KeptLines): Promise<SyncResult | undefined> => {
-    const meta = path.join(cachePath("synced"), `${key}.json`);
+    const meta = path.join(syncDir(key), `${key}.json`);
     if (!by) try {
       const done = JSON.parse(await readFile(meta, "utf8")) as SyncResult;
       if (existsSync(done.file)) {
@@ -6464,7 +6469,7 @@ export function syncCaptions(
       count("sync.unsynced");
       if (!stored.speechOnly) noteTrackMisfit(key);
       const result: SyncResult = { file: source.file, anchors: [], noFit: true, outruns: true, filename, source: path.basename(source.file), ...marks };
-      await mkdir(cachePath("synced"), { recursive: true });
+      await mkdir(syncDir(key), { recursive: true });
       if (!standInFor(filename)) await writeWhole(meta, JSON.stringify(result));
       return result;
     }
@@ -6522,8 +6527,8 @@ export function syncCaptions(
     // it in place of the finished sync, which may yet refuse the subtitle.
     const firstLines = found.windows.flatMap((w) => w.cues);
     if (anchors.length > 0 && (found.rounds ?? 0) < MAX_ROUNDS && trusted({ measuredWindows, anchors }) && !accountsForFile(found, captions, planShifts(anchors, captions, firstLines), anchors)) {
-      const first = path.join(cachePath("synced"), `${key}.first${ext}`);
-      await mkdir(cachePath("synced"), { recursive: true });
+      const first = path.join(syncDir(key), `${key}.first${ext}`);
+      await mkdir(syncDir(key), { recursive: true });
       // Translations by the file's line starts (see followShifts), dub captions by the track and then
       // their voices where the English audio has been heard (see refineBySpeech).
       const lines = firstLines;
@@ -6556,7 +6561,7 @@ export function syncCaptions(
     const unmatched = found.windows.filter((w) => !measuredWindows.some((m) => m.from === w.from)).map((w) => `${Math.round(w.from / 1000)}s (${w.cues.length} lines)`);
     if (unmatched.length) notes.push(`no match at ${unmatched.join(", ")}`);
     if (notes.length) console.log(`sync: ${filename}: ${notes.join("; ")}`);
-    await mkdir(cachePath("synced"), { recursive: true });
+    await mkdir(syncDir(key), { recursive: true });
     // A real sync lands most windows on the final timing with their own best fit (5 of 5 to 9 of 10 in
     // practice). One built mostly from second-best fits is a coincidence: it is left unsynced, so a
     // fallback gets its turn.
@@ -6969,7 +6974,7 @@ export function syncCaptions(
         }
       }
     }
-    const out = path.join(cachePath("synced"), `${key}${ext}`);
+    const out = path.join(syncDir(key), `${key}${ext}`);
     // Whole or not at all: a result synced again (voicesPending) replaces one a download may be reading.
     // Every piece of a cut line takes its first piece's move; the last piece's end ends the line. Its
     // songs are laid out for players' fonts here (laidOutForPlayers), so no download waits for it.

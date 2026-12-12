@@ -28,3 +28,9 @@ BttrSubs is built for [AIOStreams](https://github.com/Viren070/AIOStreams), a se
 ## Optional Whatbox installer
 
 The installer downloads separate upstream binaries directly into the user's checkout. [Node.js 22.24.0](https://nodejs.org/dist/v22.24.0/) includes its MIT license and third-party notices. [FFmpeg-Builds 8.1.3](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-11-30-12-45) is the GPL build with source and build instructions from [FFmpeg](https://ffmpeg.org/) and [FFmpeg-Builds](https://github.com/FFmpeg-Builds/FFmpeg-Builds). The downloaded archives retain their license files. The [Whatbox documentation](https://whatbox.ca/wiki/Managed_Links) describes Managed Links and is licensed under CC BY-SA 4.0.
+
+## Tracker adapters
+
+The original TypeScript modules in `src/trackers` use [node-html-parser 7.0.1](https://github.com/taoqf/node-html-parser) under the [MIT license](licenses/node-html-parser-MIT.txt). Its parsing and selector dependencies ship with their package notices in node_modules. MIT, ISC and BSD-2-Clause licenses permit distribution with this AGPL-3.0 project.
+
+The [provider research notes](docs/trackers.md#reference-implementations) identify the Bazarr family, Subliminal, Sublarr, Subflux and the proposed UNIT3D API. These were behavioral and protocol references. No provider source, fixture, tracker logo, subtitle collection or account data from those projects is bundled. The upstream GPL components remain separate. Provider names identify their respective services and imply no endorsement. A software license grants no rights over tracker content.

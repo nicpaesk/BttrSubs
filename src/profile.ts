@@ -508,7 +508,7 @@ export function profileFromSettings(settings: Settings, token: string): Profile 
   };
 }
 
-const RESOURCE = /\/(manifest\.json|configure(?:\/extras|\/check|\/test|\/add)?|subtitles\/.+|download\/.+)$/;
+const RESOURCE = /\/(manifest\.json|configure(?:\/trackers|\/extras|\/check|\/test|\/add)?|subtitles\/.+|download\/.+)$/;
 
 export interface Routed {
   /** Undefined on the bare /manifest.json and /configure, which belong to no one. */

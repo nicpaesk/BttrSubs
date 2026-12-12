@@ -784,7 +784,7 @@
           ${cues ? `<div><div class="mini${paused ? " paused" : ""}" aria-label="Last 24 hours">${cues}</div><div class="mini-cap"><span>24 h ago</span><span>now</span></div></div>` : `<p class="mini-none">No requests in the last 24 hours</p>`}
         </div>
         <div class="actions" role="group" aria-label="${esc(name ?? c.id)}">
-          ${c.known ? `<a class="btn small" href="/dashboard/links/configure?link=${encodeURIComponent(c.id)}" data-act="configure">${icon("ext")}Configure</a><a class="btn small" href="/dashboard/links/configure?extras=1&amp;link=${encodeURIComponent(c.id)}">iTunes &amp; AI</a><button class="btn small" type="button" data-act="copy">${icon("copy")}Copy install URL</button>` : ""}
+          ${c.known ? `<a class="btn small" href="/dashboard/links/configure?link=${encodeURIComponent(c.id)}" data-act="configure">${icon("ext")}Configure</a><a class="btn small" href="/dashboard/links/configure?extras=1&amp;link=${encodeURIComponent(c.id)}">iTunes &amp; AI</a><a class="btn small" href="/dashboard/links/configure?trackers=1&amp;link=${encodeURIComponent(c.id)}">Tracker Subtitle Sources</a><button class="btn small" type="button" data-act="copy">${icon("copy")}Copy install URL</button>` : ""}
           <button class="btn small" type="button" data-act="rename">${icon("pen")}Rename</button>
           <button class="btn small" type="button" data-act="pause">${icon(paused ? "play" : "pause")}${paused ? "Resume" : "Pause"}</button>
           <button class="btn small danger push" type="button" data-act="delete">${icon("trash")}Delete</button>

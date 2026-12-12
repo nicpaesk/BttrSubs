@@ -19,6 +19,8 @@ BttrSubs is a self-hosted subtitle addon for [AIOStreams](https://github.com/Vir
 
 **Fork based on upstream v1.6.2.** [Set up iTunes movie subtitles and AI translation](docs/itunes-ai.md). Both start off. Each installation can choose a conventional LLM API, a local model or Codex with an eligible account. Cloud translation sends dialogue to the selected provider and can incur charges.
 
+**[Tracker Subtitle Sources](docs/trackers.md)** adds independent, optional Karagarga, HDBits, AvistaZ, CinemaZ, UNIT3D extension and YIFY Subtitles adapters. Check the compatibility matrix before enabling access. Set up accounts from your saved configuration or dashboard. The adapters run directly in Node.js, including on [Whatbox](docs/whatbox.md).
+
 ## Features
 
 - **Synced to your file.** BttrSubs reads the timing of the subtitles inside the file you're playing and moves each subtitle it downloads to match. A file with no subtitles of its own is timed by the speech in its audio.

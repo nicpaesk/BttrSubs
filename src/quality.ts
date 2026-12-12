@@ -23,6 +23,7 @@ export function qualityTier(subtitle: SubSourceSubtitle): QualityTier {
   const text = [subtitle.commentary ?? "", ...(subtitle.releaseInfo ?? [])].join(" ");
 
   if (/machine|\bai\b/.test(type) || MACHINE.test(text)) return -1;
+  if (subtitle.source === "tracker") return type === "translated" ? 2 : 1;
   if (/retail|official/.test(type) || OFFICIAL.test(text)) return 3;
   if (/translat|improv|human/.test(type) || HUMAN.test(subtitle.commentary ?? "")) return 2;
   return 1;

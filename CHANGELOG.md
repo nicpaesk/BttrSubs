@@ -4,6 +4,9 @@ Each version is a tag (`v1.0.0`) with an image on GitHub's registry (`ghcr.io/ja
 
 ## [Unreleased]
 
+- Added optional native TypeScript subtitle sources for Karagarga, HDBits, AvistaZ, CinemaZ, the UNIT3D subtitle API extension and YIFY Subtitles. See [requirements and verification status](docs/trackers.md).
+- Added encrypted per-link credentials, provider health, scoped private downloads, cache controls and separate opt-in for AI translation of permitted tracker subtitles.
+
 - Rootless Whatbox setup with a private Managed Links socket, local Node.js and FFmpeg binaries, and user-level restart commands.
 - Optional iTunes movie subtitles with regional catalogues and a private TMDB credential.
 - Translate a selected subtitle after synchronization with an LLM API or the bundled Codex app-server. Manage jobs, sign-in, limits and caches under iTunes & AI.

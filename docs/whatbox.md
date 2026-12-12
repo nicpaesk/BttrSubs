@@ -42,6 +42,8 @@ The check uses a lock and launches only when missing. A manual `stop` disables t
 
 ## Enable optional features
 
+Use **Tracker Subtitle Sources** on the saved configuration for private tracker accounts and optional public communities. See [provider requirements and the compatibility matrix](trackers.md). Confirm that automated access from a shared seedbox IP is allowed before enabling any source. Keep permissions on your checkout and cache private. No extra software or services are required.
+
 Open **iTunes & AI translation** on the saved configuration. Changes here apply to that installation without restarting the server.
 
 - **iTunes only** — enter your TMDB read token or key and region codes. Enable the provider, leave the AI backend disabled and save. This source is for movies only.

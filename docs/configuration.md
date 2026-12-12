@@ -2,9 +2,13 @@
 
 The [README](../README.md#settings) lists every setting in one line. This page has the details that don't fit there.
 
+## Tracker Subtitle Sources
+
+After saving a private configuration, open **Tracker Subtitle Sources**. Each source starts off. Review [the compatibility matrix, credentials, permissions and troubleshooting guide](trackers.md). The optional `TRACKER_UNIT3D_ORIGINS` server setting approves exact HTTPS origins for the subtitle API extension.
+
 ## Server settings
 
-Six settings are read once at start and live only in `.env`: `CONFIG_SECRET`, `PUBLIC_BASE_URL`, `ADMIN_PASSWORD`, `CACHE_DIR`, `CAPTIONS_DIR` and `PORT`. Every other setting can also be changed on the dashboard without a restart.
+These settings are read once at startup from `.env`: `CONFIG_SECRET`, `PUBLIC_BASE_URL`, `ADMIN_PASSWORD`, `CACHE_DIR`, `CAPTIONS_DIR`, `PORT` and `TRACKER_UNIT3D_ORIGINS`. See the AI guide for other server-only settings.
 
 ### `PRIVATE_STREAM_HOSTS`
 

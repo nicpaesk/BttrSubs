@@ -1,3 +1,4 @@
+import { permitted, scopeOf } from "../trackers/accounts.js";
 import { setTimeout as sleep } from "node:timers/promises";
 import { rm } from "node:fs/promises";
 import { cacheKey, cachePath, readJsonCache, writeJsonCache } from "../cache.js";
@@ -7,7 +8,7 @@ import { prepare, batchAt, validate } from "./cues.js";
 import { enabled, settingsFor, type Settings } from "./settings.js";
 import { load, save, forget, Problem, message } from "./store.js";
 
-export type Source = { text: string; from: string; to: string; ass: boolean };
+export type Source = { trackerRef?: string; text: string; from: string; to: string; ass: boolean };
 type Job = {
   id: string;
   from: string;
@@ -25,7 +26,7 @@ type Usage = {
   dollars: number;
   byBackend: Record<string, { requests: number; reported: number; missing: number; cost: number; unpriced: number }>;
 };
-const active = new Map<string, { owner: string; stop: AbortController; work: Promise<string[]> }>();
+const active = new Map<string, { owner: string; trackerRef?: string; stop: AbortController; work: Promise<string[]> }>();
 export const usage = (owner: string): Usage => {
   const day = new Date().toISOString().slice(0, 10);
   const old = load<Usage>(owner, "usage");
@@ -127,9 +128,15 @@ export async function testConnection(owner: string, s: Settings) {
 }
 
 type Runner = typeof request;
+function translationFolder(owner:string, source:Source) {
+  return "translations/"+owner+(source.trackerRef ? "/"+scopeOf(source.trackerRef) : "");
+}
+function checkSource(owner:string, source:Source) {
+  if (source.trackerRef && !permitted(owner,source.trackerRef,true)) throw new Problem("Tracker access expired. Refresh subtitles.");
+}
 async function generate(owner: string, settings: Settings, source: Source, job: Job, signal: AbortSignal, run: Runner) {
   const { cues } = prepare(source.text, source.ass);
-  const dir = "translations/" + owner;
+  const dir = translationFolder(owner,source);
   let s = settings;
   const done = (await readJsonCache<string[]>(dir, job.id)) ?? [];
   job.progress = done.length;
@@ -137,6 +144,7 @@ async function generate(owner: string, settings: Settings, source: Source, job: 
     const { batch, input } = batchAt(s, cues, done, source.from, source.to);
     for (let attempt = 0; ; attempt++) {
       signal.throwIfAborted();
+      checkSource(owner,source);
       try {
         const response = await run(owner, s, input, signal);
         let accepted;
@@ -164,6 +172,7 @@ async function generate(owner: string, settings: Settings, source: Source, job: 
     }
     signal.throwIfAborted();
     if (done.length === cues.length && done.every((line, i) => line === cues[i].text)) throw new Problem("Provider returned unchanged dialogue");
+    checkSource(owner,source);
     await writeJsonCache(dir, job.id, done, 14 * 86400);
     job.progress = done.length;
     record(owner, job);
@@ -173,10 +182,12 @@ async function generate(owner: string, settings: Settings, source: Source, job: 
 
 export async function translate(owner: string, source: Source, s = settingsFor(owner), run: Runner = request, retry = false) {
   if (!enabled(s)) throw new Problem("Translation disabled");
+  checkSource(owner,source);
   const file = prepare(source.text, source.ass);
   const id = cacheKey([
     2,
     owner,
+    ...(source.trackerRef ? [scopeOf(source.trackerRef)] : []),
     file.cues,
     source.from,
     source.to,
@@ -210,7 +221,7 @@ export async function translate(owner: string, source: Source, s = settingsFor(o
   };
   const work = Promise.resolve()
     .then(async () => {
-      const cached = await readJsonCache<string[]>("translations/" + owner, id);
+      const cached = await readJsonCache<string[]>(translationFolder(owner,source), id);
       if (cached?.length === file.cues.length) {
         const t = totals(owner);
         t.hits++;
@@ -240,7 +251,7 @@ export async function translate(owner: string, source: Source, s = settingsFor(o
       }
     })
     .finally(() => active.delete(id));
-  active.set(id, { owner, stop, work });
+  active.set(id, { owner, stop, work, trackerRef: source.trackerRef });
   return file.render(await work);
 }
 
@@ -265,9 +276,20 @@ export async function manage(owner: string, action: string, id: string) {
   if (action === "retry" && ["failed", "cancelled"].includes(job.state)) {
     const source = load<Source>(owner, "retry-" + id);
     if (!source) throw new Problem("Select the track again");
+    checkSource(owner,source);
     const settings = settingsFor(owner);
     if (!enabled(settings) || job.backend !== channel(settings)) throw new Problem("Backend changed. Reopen the title to select a new track.");
     if (running.length >= settings.concurrency || active.size >= 8) throw new Problem("Translation busy. Retry shortly.");
     void translate(owner, source, settings, request, true).catch(() => {});
+  }
+}
+
+export function revokeTracker(owner:string,scope:string) {
+  for (const task of active.values()) {
+    if (task.owner===owner && task.trackerRef && scopeOf(task.trackerRef)===scope) task.stop.abort();
+  }
+  for (const job of jobs(owner)) {
+    const source=load<Source>(owner,"retry-"+job.id);
+    if (source?.trackerRef && scopeOf(source.trackerRef)===scope) forget(owner,"retry-"+job.id);
   }
 }

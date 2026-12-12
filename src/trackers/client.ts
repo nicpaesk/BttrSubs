@@ -1,0 +1,177 @@
+import { lookup } from "node:dns/promises";
+import { request } from "node:https";
+import { setTimeout as sleep } from "node:timers/promises";
+import { privateAddress, publicHttpsUrl } from "../net.js";
+import { retryAfterMs } from "../pace.js";
+import { cacheKey } from "../cache.js";
+import { load, save } from "../translation/store.js";
+import { TrackerError, type Account, type Provider } from "./model.js";
+
+export type Session = {
+  cookies: Record<string, Record<string, string>>;
+  expires?: number;
+  checked?: number;
+  error?: string;
+  failures: number;
+  until: number;
+  calls: number[];
+};
+export const sessionFor = (scope: string): Session => load<Session>(scope, "session") ?? { cookies: {}, failures: 0, until: 0, calls: [] };
+
+export type Options = {
+  forum?: boolean;
+  form?: Record<string, string>;
+  json?: object;
+  login?: boolean;
+  file?: boolean;
+};
+
+// Recheck DNS on each connection. Pin the verified address without changing SNI,
+// host or certificate validation. Never forward a request across a redirect.
+export async function exchange(url: URL, headers: Record<string, string>, body: string | undefined, signal: AbortSignal, max: number) {
+  signal.throwIfAborted();
+  const addresses = await Promise.race([
+    lookup(url.hostname, { all: true }),
+    new Promise<never>((_, reject) => signal.addEventListener("abort", () => reject(new TrackerError("network")), { once: true }))
+  ]);
+  if (!addresses.length || addresses.some((a) => privateAddress(a.address))) throw new TrackerError("network");
+  signal.throwIfAborted();
+  const address = addresses[0];
+  return new Promise<{ status: number; cookies: string[]; retry?: string; data: Buffer }>((resolve, reject) => {
+    const req = request(
+      url,
+      {
+        method: body === undefined ? "GET" : "POST",
+        headers,
+        signal,
+        agent: false,
+        family: address.family,
+        lookup: (_host, _options, cb) => cb(null, address.address, address.family)
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        let size = 0;
+        res.on("error", reject);
+        res.on("data", (chunk: Buffer) => {
+          size += chunk.length;
+          if (size > max) res.destroy(new TrackerError("format"));
+          else chunks.push(chunk);
+        });
+        res.on("end", () =>
+          resolve({
+            status: res.statusCode ?? 0,
+            cookies: res.headers["set-cookie"] ?? [],
+            retry: res.headers["retry-after"],
+            data: Buffer.concat(chunks)
+          })
+        );
+      }
+    );
+    req.on("error", reject);
+    req.end(body);
+  });
+}
+
+const windows = new Map<string, number[]>();
+export class Client {
+  readonly session: Session;
+  constructor(
+    readonly account: Account,
+    readonly provider: Provider,
+    readonly signal: AbortSignal,
+    private readonly transport = exchange
+  ) {
+    this.session = sessionFor(account.scope);
+  }
+  jar(forum = false) {
+    const key = forum ? "forum" : "main";
+    return (this.session.cookies[key] ??= {});
+  }
+  private async reserve() {
+    const { session: s, account: a } = this;
+    const key = cacheKey([a.origin, a.credentials.username ?? a.credentials.token ?? a.credentials.cookie]);
+    const now = Date.now();
+    if (s.until > now) throw new TrackerError("limited");
+    const calls = (windows.get(key) ?? s.calls).filter((t) => t > now - 60000);
+    if (calls.length >= 24) {
+      s.until = calls[0] + 60000;
+      throw new TrackerError("limited");
+    }
+    const next = Math.max(now, (calls.at(-1) ?? 0) + (a.id === "hdbits" ? 1100 : 500));
+    calls.push(next);
+    windows.set(key, calls);
+    if (windows.size > 2000) windows.delete(windows.keys().next().value!);
+    s.calls = calls;
+    if (next > now) await sleep(next - now, undefined, { signal: this.signal });
+  }
+  async get(path: string, opt: Options = {}): Promise<Buffer> {
+    const origin = opt.forum ? this.provider.forum : this.account.origin;
+    if (!origin || !publicHttpsUrl(origin) || !/^\/(?![\/\\])/.test(path) || /[\r\n#\\]/.test(path)) throw new TrackerError("format");
+    const url = new URL(path, origin);
+    if (url.origin !== origin || url.username || url.password) throw new TrackerError("format");
+    const { credentials: c } = this.account;
+    const jar = this.jar(opt.forum);
+    const headers: Record<string, string> = { "User-Agent": c.agent || "BttrSubs/1.6 (subtitle client)", "Accept-Encoding": "identity" };
+    if (c.token) headers.Authorization = "Bearer " + c.token;
+    if (c.cookie && !Object.keys(jar).length) {
+      for (const pair of c.cookie.split(";")) {
+        const pos = pair.indexOf("=");
+        if (pos > 0) jar[pair.slice(0, pos).trim()] = pair.slice(pos + 1).trim();
+      }
+    }
+    const cookie = Object.entries(jar)
+      .map(([k, v]) => k + "=" + v)
+      .join("; ");
+    if (cookie) headers.Cookie = cookie;
+    const body = opt.form ? new URLSearchParams(opt.form).toString() : opt.json ? JSON.stringify(opt.json) : undefined;
+    if (body) headers["Content-Type"] = opt.form ? "application/x-www-form-urlencoded" : "application/json";
+    for (let attempt = 0; ; attempt++) {
+      await this.reserve();
+      const result = await this.transport(url, headers, body, this.signal, opt.file ? 8 * 1024 * 1024 : 3 * 1024 * 1024).catch((err) => {
+        if (err instanceof TrackerError) throw err;
+        return undefined;
+      });
+      if (!result || result.status >= 500) {
+        if (attempt >= 2 || opt.form || opt.file || result?.retry) {
+          if (result?.retry) this.session.until = Date.now() + (retryAfterMs(result.retry) ?? 60000);
+          throw new TrackerError("network");
+        }
+        await sleep(500 * 2 ** attempt, undefined, { signal: this.signal });
+        continue;
+      }
+      const { status, data } = result;
+      if (status === 429) {
+        this.session.until = Date.now() + Math.max(1000, retryAfterMs(result.retry ?? null) ?? 60000);
+        throw new TrackerError("limited");
+      }
+      if (status === 403 && this.provider.id === "yify") throw new TrackerError("blocked");
+      if (status === 401 || status === 403 || (status >= 300 && status < 400 && !opt.login)) throw new TrackerError("auth");
+      if (status >= 400) throw new TrackerError(status === 404 ? "permission" : "network");
+      if (this.provider.forum || this.provider.pages) {
+        for (const line of result.cookies) {
+          const pair = line.match(/^([\w.-]+)=([^;\r\n]*)/);
+          if (!pair || pair[1] === "__proto__") continue;
+          if (!pair[2] || /;\s*max-age=0\b/i.test(line)) delete jar[pair[1]];
+          else jar[pair[1]] = pair[2];
+        }
+      }
+      if (
+        !opt.login &&
+        /<input[^>]+(?:type=["']?password|name=["']ips_password)|<title>Just a moment/i.test(data.toString("utf8", 0, 65536))
+      )
+        throw new TrackerError("auth");
+      return data;
+    }
+  }
+  async json(path: string, json?: object) {
+    const data = await this.get(path, { json });
+    try {
+      return JSON.parse(data.toString("utf8"));
+    } catch {
+      throw new TrackerError("format");
+    }
+  }
+  persist() {
+    save(this.account.scope, "session", this.session);
+  }
+}

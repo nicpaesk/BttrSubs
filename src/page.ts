@@ -144,7 +144,7 @@ ${pageHead(editing ? `Editing ${current?.label ? escapeHtml(current.label) : "yo
     <p class="side-label">${editing ? `Editing ${current?.label ? escapeHtml(current.label) : "your configuration"}` : "New configuration"}</p>
     <nav class="tabs cfg-steps" id="steps" aria-label="Setup"></nav>
     <div class="side-end">
-      ${editing ? '<a class="side-link" href="configure/extras">iTunes &amp; AI translation</a>' : ""}
+      ${editing ? '<a class="side-link" href="configure/extras">iTunes &amp; AI translation</a><a class="side-link" href="configure/trackers">Tracker Subtitle Sources</a>' : ""}
       <a class="side-link dash-link" href="/dashboard" aria-label="Dashboard"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="9" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="5" rx="1.5"/><rect x="13.5" y="11.5" width="7" height="9" rx="1.5"/><rect x="3.5" y="15.5" width="7" height="5" rx="1.5"/></svg></span><span>Dashboard</span></a>
       <div class="side-actions">
         <button class="icon-btn" type="button" id="theme" aria-label="Dark theme" aria-pressed="false"></button>
