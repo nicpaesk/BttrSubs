@@ -1,12 +1,18 @@
+import { jimaku } from "./jimaku.js";
+import { scs } from "./scs.js";
+import { titlovi } from "./titlovi.js";
+import { subsro } from "./subsro.js";
+import { altyazidb } from "./altyazidb.js";
+import { napisy24 } from "./napisy24.js";
+import { betaseries } from "./betaseries.js";
+import { tvsubtitles } from "./tvsubtitles.js";
 import { titrari } from "./titrari.js";
 import { subsynchro } from "./subsynchro.js";
 import { subdivx } from "./subdivx.js";
 import { yify } from "./yify.js";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { cacheKey, cachePath } from "../cache.js";
+import { cacheGet, clearScope, privateRef, scopeOf } from "./storage.js";
+export { cacheGet, cachePut, privateRef, scopeOf, vault, workingDir, syncDir } from "./storage.js";
 import { publicHttpsUrl } from "../net.js";
 import { load, save, Problem } from "../translation/store.js";
 import { hdbits } from "./hdbits.js";
@@ -14,7 +20,22 @@ import { unit3d } from "./unit3d.js";
 import { TrackerError, type Account, type Provider } from "./model.js";
 import { sessionFor } from "./client.js";
 
-export const providers = [hdbits, unit3d, yify, titrari, subsynchro, subdivx];
+export const providers = [
+  hdbits,
+  unit3d,
+  yify,
+  titrari,
+  subsynchro,
+  subdivx,
+  jimaku,
+  scs,
+  titlovi,
+  subsro,
+  altyazidb,
+  napisy24,
+  betaseries,
+  tvsubtitles
+];
 export function approvedSites() {
   return (process.env.TRACKER_UNIT3D_ORIGINS ?? "")
     .split(",")
@@ -41,6 +62,7 @@ export function parseAccount(p: Provider, v: Record<string, unknown>, old?: Acco
     if (/[\x00-\x1f\x7f]/.test(value) || value.length > 8192) throw new Problem("Invalid credential");
     credentials[k] = value;
   }
+  p.validate?.(credentials);
   const enabled = v.enabled === true;
   const priority = Number(v.priority ?? 0);
   if (!Number.isInteger(priority) || Math.abs(priority) > 10) throw new Problem("Priority must be between −10 and 10.");
@@ -50,40 +72,6 @@ export function parseAccount(p: Provider, v: Record<string, unknown>, old?: Acco
   return { id: p.id, scope: randomBytes(12).toString("hex"), enabled, priority, credentials, origin, retain, ai: v.ai === true };
 }
 
-type Entry = { expires: number; value: unknown };
-const memory = new Map<string, Entry>();
-const scratch = new Map<string, string>();
-const ephemeral = new Set<string>();
-export const privateRef = (ref: string) => /^tr[a-f0-9]{56}$/.test(ref);
-export const scopeOf = (ref: string) => ref.slice(2, 26);
-export const vault = (scope: string) => "tracker-data-" + scope;
-const parent = (scope: string) => cachePath("trackers", cacheKey(scope));
-export function workingDir(scope: string) {
-  if (ephemeral.has(scope)) {
-    if (!scratch.has(scope)) scratch.set(scope, mkdtempSync(join(tmpdir(), "bttr-tracker-")));
-    return scratch.get(scope)!;
-  }
-  const root = parent(scope);
-  mkdirSync(root, { recursive: true, mode: 0o700 });
-  return root;
-}
-export function syncDir(key: string) {
-  return /^tr[a-f0-9]{24}_/.test(key) ? workingDir(scopeOf(key)) : cachePath("synced");
-}
-export function cacheGet<T>(a: Account, key: string): T | undefined {
-  if (!a.retain) ephemeral.add(a.scope);
-  const item = a.retain ? load<Entry>(vault(a.scope), key) : memory.get(a.scope + key);
-  if (item && item.expires > Date.now()) return item.value as T;
-}
-export function cachePut(a: Account, key: string, value: unknown, ttl: number) {
-  const item = { value, expires: Date.now() + ttl };
-  if (a.retain) save(vault(a.scope), key, item);
-  else {
-    ephemeral.add(a.scope);
-    if (memory.size >= 5000) memory.delete(memory.keys().next().value!);
-    memory.set(a.scope + key, item);
-  }
-}
 export type Ticket = { path: string; language: string; season?: number; episode?: number; absolute?: number; pack?: boolean };
 export function access(owner: string, ref: string, ai = false) {
   const a = privateRef(ref) && activeAccounts(owner).find((a) => a.scope === scopeOf(ref));
@@ -109,28 +97,5 @@ export function replace(owner: string, id: string, next?: Account) {
   save(owner, "tracker-accounts", [...all.filter((a) => a.id !== id), ...(next ? [next] : [])]);
   if (!old) return;
   const { scope } = old;
-  for (const key of memory.keys()) if (key.startsWith(scope)) memory.delete(key);
-  for (const dir of [
-    scratch.get(scope),
-    parent(scope),
-    cachePath("private", cacheKey(scope)),
-    cachePath("trackerData", cacheKey(vault(scope))),
-    cachePath("translations", owner, scope)
-  ]) {
-    if (dir) rmSync(dir, { recursive: true, force: true });
-  }
-  scratch.delete(scope);
+  clearScope(owner, scope);
 }
-
-setInterval(() => {
-  for (const [k, v] of memory) if (v.expires <= Date.now()) memory.delete(k);
-  for (const [scope, dir] of scratch) {
-    if (![...memory.keys()].some((k) => k.startsWith(scope))) {
-      rmSync(dir, { recursive: true, force: true });
-      scratch.delete(scope);
-    }
-  }
-}, 60000).unref();
-process.on("exit", () => {
-  for (const dir of scratch.values()) rmSync(dir, { recursive: true, force: true });
-});

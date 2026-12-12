@@ -4,6 +4,9 @@ Each version is a tag (`v1.0.0`) with an image on GitHub's registry (`ghcr.io/ja
 
 ## [Unreleased]
 
+- Added eight optional native TypeScript [regional and community subtitle sources](docs/trackers.md#regional-and-community-sources) including Jimaku, Stremio Community Subtitles, Titlovi, Subs.ro, AltyazıDB, Napisy24, BetaSeries and TVsubtitles.
+- Included the video hash and absolute episode in tracker cache keys. Bounded temporary cache size for inline archives and directories.
+
 - Added optional native TypeScript subtitle sources for HDBits, the UNIT3D subtitle API extension, YIFY Subtitles, Titrari, SubSynchro and Subdivx via SubX. See [requirements and verification status](docs/trackers.md).
 - Disabled Karagarga automation, including saved accounts and cached playback links. Optional cleanup also covers its saved data.
 - Added bounded RAR decoding in a worker for subtitle attachments.

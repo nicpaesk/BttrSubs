@@ -93,7 +93,7 @@ export class Client {
   }
   private async reserve() {
     const { session: s, account: a } = this;
-    const key = cacheKey([a.origin, a.credentials.username ?? a.credentials.token]);
+    const key = cacheKey([a.origin, a.credentials.username ?? a.credentials.token ?? a.credentials.key ?? a.credentials.manifest]);
     const now = Date.now();
     if (s.until > now) throw new TrackerError("limited");
     const calls = (windows.get(key) ?? s.calls).filter((t) => t > now - 60000);
@@ -109,7 +109,7 @@ export class Client {
     if (next > now) await sleep(next - now, undefined, { signal: this.signal });
   }
   async get(path: string, opt: Options = {}): Promise<Buffer> {
-    const origin = opt.forum ? this.provider.forum : this.account.origin;
+    const origin = opt.forum ? this.provider.forum : opt.file && this.provider.fileOrigin ? this.provider.fileOrigin : this.account.origin;
     if (!origin || !publicHttpsUrl(origin) || !/^\/(?![\/\\])/.test(path) || /[\r\n#\\]/.test(path)) throw new TrackerError("format");
     const url = new URL(path, origin);
     if (url.origin !== origin || url.username || url.password) throw new TrackerError("format");
@@ -121,11 +121,14 @@ export class Client {
       if (ref.origin !== origin || ref.username || ref.password) throw new TrackerError("format");
       headers.Referer = ref.href;
     }
-    if (c.token) headers.Authorization = "Bearer " + c.token;
+    if (origin === this.account.origin) {
+      if (c.token) headers.Authorization = "Bearer " + c.token;
+      Object.assign(headers, this.provider.headers?.(c, !!opt.file));
+    }
     const cookie = Object.entries(jar)
       .map(([k, v]) => k + "=" + v)
       .join("; ");
-    if (cookie) headers.Cookie = cookie;
+    if (cookie && (origin === this.account.origin || opt.forum)) headers.Cookie = cookie;
     const body = opt.form ? new URLSearchParams(opt.form).toString() : opt.json ? JSON.stringify(opt.json) : undefined;
     if (body) headers["Content-Type"] = opt.form ? "application/x-www-form-urlencoded" : "application/json";
     for (let attempt = 0; ; attempt++) {

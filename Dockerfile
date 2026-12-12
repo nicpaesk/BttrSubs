@@ -6,15 +6,14 @@ WORKDIR /app
 COPY package*.json ./
 # CPU runtime is bundled. Skip the optional CUDA download.
 RUN --mount=type=secret,id=proxy_ca if [ -f /run/secrets/proxy_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/proxy_ca; fi && ONNXRUNTIME_NODE_INSTALL=skip npm ci
-# Keep the source, fixtures and assets in one layer even on Docker's VFS driver.
-RUN --mount=type=bind,target=/source cp -R /source/tsconfig*.json /source/vitest.config.ts \
-  /source/src /source/adapters /source/test /source/scripts /source/assets /source/CHANGELOG.md ./
-# The release workflow runs the tests natively before it builds the images (RUN_TESTS=false there, since
-# the arm64 image builds under emulation); a build from source runs them here, so a broken one never starts.
+# Keep compilation and pruning in one layer to avoid duplicating node_modules on VFS.
+# CI runs the tests natively before cross-building release images.
 ARG RUN_TESTS=true
-RUN if [ "$RUN_TESTS" = "true" ]; then python3 -m unittest discover -s test -p '*_test.py' && npx vitest run test; fi && npm run build && npm prune --offline --omit=dev --ignore-scripts
-# ONNX Runtime ships its native library for every platform; only this image's own is kept.
-RUN arch="$(node -p process.arch)" && cd node_modules/onnxruntime-node/bin/napi-v6 \
+RUN --mount=type=bind,target=/source cp -R /source/tsconfig*.json /source/vitest.config.ts \
+  /source/src /source/adapters /source/test /source/scripts /source/assets /source/CHANGELOG.md ./ \
+  && if [ "$RUN_TESTS" = "true" ]; then python3 -m unittest discover -s test -p '*_test.py' && npx vitest run test; fi \
+  && npm run build && npm prune --offline --omit=dev --ignore-scripts \
+  && arch="$(node -p process.arch)" && cd node_modules/onnxruntime-node/bin/napi-v6 \
   && find . -mindepth 1 -maxdepth 1 -type d ! -name linux -exec rm -rf {} + \
   && find linux -mindepth 1 -maxdepth 1 -type d ! -name "$arch" -exec rm -rf {} +
 
@@ -31,20 +30,13 @@ ENV NODE_ENV=production PORT=7000 CACHE_DIR=cache
 ENV MALLOC_TRIM_THRESHOLD_=131072 MALLOC_ARENA_MAX=2
 # ONNX Runtime sends usage events to Microsoft unless told not to (src/vad.ts sets it too).
 ENV ORT_DISABLE_TELEMETRY=1
-COPY --from=build /app/package*.json ./
-COPY --from=build /app/node_modules ./node_modules
-COPY --from=build /app/dist ./dist
-COPY adapters ./adapters
-COPY assets ./assets
-# The bundled model and fonts ship with their licenses (licenses/, named in THIRD_PARTY_NOTICES.md). REVISION, when the build context has one (a
-# deploy can write the commit it built from there), names the build in the dashboard's diagnostics.
-COPY LICENSE THIRD_PARTY_NOTICES.md CHANGELOG.md REVISION* ./
-COPY licenses ./licenses
-# The cache (and the edited links in it) belongs to the unprivileged node user; a new named volume
-# takes this ownership. A bind mount needs `chown 1000:1000` on the host, or compose's `user:`.
-# A source checkout may have a restrictive umask. Make packaged assets readable
-# by the runtime user without relaxing permissions on any private state.
-RUN chmod -R a+rX assets adapters licenses LICENSE THIRD_PARTY_NOTICES.md CHANGELOG.md package*.json \
+# Copy the pruned runtime once. Preserve bundled licenses and optional revision.
+# Restricted checkout permissions must not prevent the node user reading public assets.
+RUN --mount=type=bind,from=build,source=/app,target=/compiled --mount=type=bind,target=/source \
+  cp -R /compiled/package*.json /compiled/node_modules /compiled/dist /compiled/adapters /compiled/assets ./ \
+  && cp -R /source/LICENSE /source/THIRD_PARTY_NOTICES.md /source/CHANGELOG.md /source/licenses ./ \
+  && if [ -f /source/REVISION ]; then cp /source/REVISION ./; fi \
+  && chmod -R a+rX assets adapters licenses LICENSE THIRD_PARTY_NOTICES.md CHANGELOG.md package*.json \
   && chmod 755 node_modules/@openai/codex-linux-*/vendor/*/bin/codex \
   && mkdir -p cache && chown node:node cache
 USER node

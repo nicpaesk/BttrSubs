@@ -73,10 +73,13 @@ export async function identify(r: StremioSubtitleRequest, wanted: string[], apiK
 export function records(p: Provider, a: Account, q: Query, files: Attachment[]): SubSourceSubtitle[] {
   const seen = new Set<string>();
   const out: SubSourceSubtitle[] = [];
+  const secrets = Object.values(a.credentials).filter((v) => v.length >= 5);
+  const safeLabel = (label: string) =>
+    !!label && label.length <= 500 && !/https?:|passkey|[?&]\w+=|[\x00-\x1f]/i.test(label) && !secrets.some((s) => label.includes(s));
   for (const f of files) {
     const language = languageOf(f.language);
     if (!language || !q.wanted.includes(language) || seen.has(f.path)) continue;
-    const releaseInfo = [f.release, f.filename].filter((s) => s && s.length <= 500 && !/https?:|passkey|[?&]\w+=/i.test(s));
+    const releaseInfo = [f.release, f.filename].filter(safeLabel);
     const tags = releaseInfo.join(" ") + " " + f.language;
     const ref = "tr" + a.scope + cacheKey([f.path, q.imdbId, q.season, q.episode, language]).slice(0, 32);
     const record: SubSourceSubtitle = {
@@ -92,12 +95,13 @@ export function records(p: Provider, a: Account, q: Query, files: Attachment[]):
       downloads: f.downloads,
       rating: f.rating === undefined ? undefined : { good: f.rating },
       exactRelease: f.exact,
+      hashMatch: f.hashMatch,
       episodeTrusted: q.type === "series",
       styled: /\.(?:ass|ssa)$/i.test(f.filename),
       hearingImpaired: f.sdh || /\b(?:sdh|hearing[ .-]impaired|cc)\b/i.test(tags) || (language !== "hindi" && /[ ._-]HI\b/.test(tags)),
       forced: f.forced || /\bforced\b/i.test(tags),
-      productionType: f.community || f.credit ? "Translated" : undefined,
-      contributors: f.credit ? [{ displayname: f.credit }] : undefined
+      productionType: f.machine ? "Machine" : f.community || f.credit ? "Translated" : undefined,
+      contributors: f.credit && safeLabel(f.credit) ? [{ displayname: f.credit.slice(0, 100) }] : undefined
     };
     if (editionFit(record, q.filename) === -1) continue;
     cachePut(

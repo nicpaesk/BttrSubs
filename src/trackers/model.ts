@@ -31,6 +31,8 @@ export type Attachment = {
   credit?: string;
   community?: boolean;
   exact?: boolean;
+  hashMatch?: boolean;
+  machine?: boolean;
   pack?: boolean;
   forced?: boolean;
   sdh?: boolean;
@@ -40,7 +42,11 @@ export interface Provider {
   name: string;
   origin: string;
   forum?: string;
-  accepts?(type: string, wanted: string[]): boolean;
+  fileOrigin?: string;
+  identifiersOnly?: boolean;
+  headers?(credentials: Account["credentials"], file: boolean): Record<string, string>;
+  validate?(credentials: Account["credentials"]): void;
+  accepts?(type: string, wanted: string[], request?: StremioSubtitleRequest): boolean;
   fields: Record<string, string>;
   description: string;
   connect(client: Client): Promise<void>;
@@ -54,7 +60,7 @@ export class TrackerError extends Error {
       {
         auth: "Authentication failed or session expired. Renew your credentials and test again.",
         permission: "Subtitle API unavailable or missing search/download permission.",
-        identity: "Required title or TVDB identifier unavailable. Check Cinemeta or your optional TMDB key.",
+        identity: "Required title, TMDB or TVDB identifier unavailable. Check Cinemeta or your optional TMDB key.",
         blocked: "Site denied access or issued a challenge. Retry only where permitted.",
         limited: "Tracker rate limit. Retry after the cooldown.",
         network: "Tracker unavailable or request timed out.",

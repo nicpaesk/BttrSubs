@@ -104,7 +104,7 @@ export function testTracker(owner: string, a: Account) {
 }
 
 export function searchTracker(owner: string, a: Account, r: StremioSubtitleRequest, wanted: string[], tmdb?: string) {
-  const key = cacheKey([r.type, r.imdbId, r.season, r.episode, r.filename, r.videoSize, wanted]);
+  const key = cacheKey([r.type, r.imdbId, r.season, r.episode, r.filename, r.videoSize, r.videoHash, r.absoluteEpisode, wanted]);
   return once(a, key, async () => {
     if (!activeAccounts(owner).some((b) => b.scope === a.scope)) return [];
     const cached = cacheGet<SubSourceSubtitle[]>(a, key);
@@ -116,7 +116,7 @@ export function searchTracker(owner: string, a: Account, r: StremioSubtitleReque
     count(a.scope, { misses: 1 });
     return run(owner, a, "search", async (c, p) => {
       const q =
-        ["hdbits", "yify"].includes(p.id) && r.type === "movie"
+        p.identifiersOnly || (["hdbits", "yify"].includes(p.id) && r.type === "movie")
           ? { ...r, imdbId: r.imdbId!, wanted, titles: [] }
           : await identify(r, wanted, tmdb);
       c.signal.throwIfAborted();
@@ -139,11 +139,7 @@ export function trackerLookups(owner: string, r: StremioSubtitleRequest, wanted:
   )
     return [];
   return activeAccounts(owner)
-    .filter(
-      (a) =>
-        providers.find((p) => p.id === a.id)?.accepts?.(r.type, wanted) !== false &&
-        (a.id !== "yify" || r.type === "movie")
-    )
+    .filter((a) => providers.find((p) => p.id === a.id)?.accepts?.(r.type, wanted, r) !== false && (a.id !== "yify" || r.type === "movie"))
     .map(
       (a) =>
         new Promise<SubSourceSubtitle[]>((resolve) => {
