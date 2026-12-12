@@ -4,7 +4,7 @@ import { cacheKey, writeFileWhole } from "../cache.js";
 import type { StremioSubtitleRequest, SubSourceSubtitle } from "../types.js";
 import { load, save } from "../translation/store.js";
 import { Client, sessionFor } from "./client.js";
-import { access, activeAccounts, cacheGet, cachePut, privateRef, providers, scopeOf, workingDir } from "./accounts.js";
+import { access, activeAccounts, enabledAccounts, cacheGet, cachePut, privateRef, providers, scopeOf, workingDir } from "./accounts.js";
 import { identify, records } from "./search.js";
 import { attachmentFile } from "./files.js";
 import { TrackerError, type Account, type Provider } from "./model.js";
@@ -52,7 +52,7 @@ async function run<T>(owner: string, a: Account, kind: "test" | "file" | "search
   const started = Date.now();
   const controller = new AbortController();
   const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(kind === "file" ? 12000 : 18000)]);
-  const active = () => activeAccounts(owner).some((next) => next.scope === a.scope);
+  const active = () => (kind === "test" ? enabledAccounts : activeAccounts)(owner).some((next) => next.scope === a.scope);
   try {
     await previous;
     if (!active() || signal.aborted) throw new TrackerError("missing");
@@ -70,12 +70,16 @@ async function run<T>(owner: string, a: Account, kind: "test" | "file" | "search
         s.checked = Date.now();
         s.expires = s.checked + 10 * 60000;
       }
+      if (p.requiresTest && kind === "test") s.testPassed = true;
       s.failures = 0;
       s.error = undefined;
       return result;
     } catch (err) {
       const problem = err instanceof TrackerError ? err : new TrackerError("network");
       s.error = problem.message;
+      if (p.requiresTest && (kind === "test" || ["blocked", "auth", "permission", "format"].includes(problem.kind))) {
+        s.testPassed = false;
+      }
       if (problem.kind === "auth" || problem.kind === "blocked" || problem.kind === "permission") {
         s.cookies = {};
         s.checked = undefined;
@@ -142,7 +146,7 @@ export function trackerLookups(owner: string, r: StremioSubtitleRequest, wanted:
     .filter(
       (a) =>
         providers.find((p) => p.id === a.id)?.accepts?.(r.type, wanted) !== false &&
-        (!["karagarga", "yify"].includes(a.id) || r.type === "movie")
+        (a.id !== "yify" || r.type === "movie")
     )
     .map(
       (a) =>

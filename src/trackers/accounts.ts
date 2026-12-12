@@ -11,12 +11,11 @@ import { cacheKey, cachePath } from "../cache.js";
 import { publicHttpsUrl } from "../net.js";
 import { load, save, Problem } from "../translation/store.js";
 import { hdbits } from "./hdbits.js";
-import { karagarga } from "./karagarga.js";
 import { unit3d } from "./unit3d.js";
 import { TrackerError, type Account, type Provider } from "./model.js";
 import { sessionFor } from "./client.js";
 
-export const providers = [karagarga, hdbits, unit3d, yify, titrari, subsynchro, subdivx, planetdp];
+export const providers = [hdbits, unit3d, yify, titrari, subsynchro, subdivx, planetdp];
 export function approvedSites() {
   return (process.env.TRACKER_UNIT3D_ORIGINS ?? "")
     .split(",")
@@ -24,10 +23,15 @@ export function approvedSites() {
     .filter((x) => !!x && publicHttpsUrl(x)?.origin === x && !new URL(x).port);
 }
 export const accounts = (owner: string) => load<Account[]>(owner, "tracker-accounts") ?? [];
-export function activeAccounts(owner: string) {
+export function enabledAccounts(owner: string) {
   return accounts(owner).filter(
     (a) => a.enabled && providers.some((p) => p.id === a.id && (p.origin ? a.origin === p.origin : approvedSites().includes(a.origin)))
   );
+}
+
+// A legacy session or cached file is insufficient proof that an experimental source still works.
+export function activeAccounts(owner: string) {
+  return enabledAccounts(owner).filter((a) => !providers.find((p) => p.id === a.id)?.requiresTest || sessionFor(a.scope).testPassed);
 }
 
 export function parseAccount(p: Provider, v: Record<string, unknown>, old?: Account): Account {

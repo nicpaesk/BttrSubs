@@ -5,7 +5,7 @@ import { isPaused } from "../profile.js";
 import { pageHead, uiUrl } from "../ui.js";
 import { message, ownerOf, Problem } from "../translation/store.js";
 import { revokeTracker } from "../translation/jobs.js";
-import { accounts, activeAccounts, approvedSites, parseAccount, providers, replace } from "./accounts.js";
+import { accounts, enabledAccounts, approvedSites, parseAccount, providers, replace } from "./accounts.js";
 import { sessionFor } from "./client.js";
 import { cancel, statistics, testTracker } from "./index.js";
 import { TrackerError } from "./model.js";
@@ -66,8 +66,10 @@ export function trackerDashboard(router: Router) {
         const p = providers.find((p) => p.id === id);
         // Old installs can erase removed providers without ever loading their adapters.
         const retired = (a: { id: string }) => a.id === "avistaz" || a.id === "cinemaz";
-        if (action === "purge-retired") {
-          for (const a of accounts(owner).filter(retired)) {
+        const inactive = (a: { id: string }) => retired(a) || a.id === "karagarga";
+        // An older dashboard only asked for consent to erase AvistaZ and CinemaZ.
+        if (action === "purge-retired" || action === "purge-inactive") {
+          for (const a of accounts(owner).filter(action === "purge-retired" ? retired : inactive)) {
             revokeTracker(owner, a.scope);
             replace(owner, a.id);
           }
@@ -75,7 +77,7 @@ export function trackerDashboard(router: Router) {
           if (!p) throw new Problem("Unknown tracker");
           const old = accounts(owner).find((a) => a.id === id);
           if (action === "test") {
-            if (!old || !activeAccounts(owner).some((a) => a.id === id)) throw new Problem("Save and enable this provider first");
+            if (!old || !enabledAccounts(owner).some((a) => a.id === id)) throw new Problem("Save and enable this provider first");
             await testTracker(owner, old);
           } else {
             if (!["save", "clear", "remove"].includes(action)) throw new Problem("Unknown action");
@@ -95,6 +97,7 @@ export function trackerDashboard(router: Router) {
         const all = accounts(owner);
         res.json({
           retired: all.some(retired),
+          inactive: all.some(inactive),
           providers: providers.map((p) => {
             const a = all.find((a) => a.id === p.id);
             const s = a && sessionFor(a.scope);
@@ -111,6 +114,7 @@ export function trackerDashboard(router: Router) {
               retain: !!a?.retain,
               ai: !!a?.ai,
               error: s?.error,
+              testRequired: !!p.requiresTest && !s?.testPassed,
               checked: s?.checked,
               expires: s?.expires,
               until: s?.until,

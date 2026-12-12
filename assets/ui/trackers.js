@@ -20,7 +20,7 @@
       throw new Error("Open a saved configuration and sign in again, or retry later.");
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Request failed");
-    cleanup.hidden = !result.retired;
+    cleanup.hidden = !result.inactive;
     return result.providers;
   }
 
@@ -63,14 +63,7 @@
     priority.min = -10;
     priority.max = 10;
     priority.value = p.priority;
-    const permission = field(
-      inputs,
-      "permission",
-      p.id === "karagarga"
-        ? "I have explicit permission to automate both tracker and forum access."
-        : "I am authorized to automate subtitle retrieval here.",
-      "checkbox"
-    );
+    const permission = field(inputs, "permission", "I am authorized to automate subtitle retrieval here.", "checkbox");
     permission.checked = p.enabled;
     field(inputs, "retain", "The rules permit private storage. Keep results and subtitle files across restarts.", "checkbox");
     field(
@@ -86,13 +79,15 @@
         "p",
         [
           p.enabled
-            ? p.error ||
+            ? (p.testRequired ? "Paused · Test connection required" : "") ||
+              p.error ||
               (p.expires > Date.now()
                 ? (!Object.keys(p.fields).length ? "Reachable" : "Authenticated") + " · local check valid until " + time(p.expires)
                 : p.checked
                   ? "Recheck due"
                   : "Not tested")
             : "Disabled · settings saved",
+          p.testRequired && p.error ? p.error : "",
           p.until > Date.now() ? "Cooldown until " + time(p.until) : "",
           s.searches +
             " searches · " +
@@ -150,15 +145,16 @@
     }
     return form;
   }
-  const cleanup = add(box, "button", "Erase retired provider data");
+  const cleanup = add(box, "button", "Erase inactive provider data");
   cleanup.hidden = true;
   cleanup.className = "btn";
   cleanup.onclick = async () => {
-    if (!confirm("Erase saved AvistaZ and CinemaZ credentials, sessions, cached files and translations for this install link?")) return;
+    if (!confirm("Erase saved AvistaZ, CinemaZ and Karagarga credentials, sessions, cached files and translations for this install link?"))
+      return;
     cleanup.disabled = true;
     try {
-      await send("purge-retired");
-      status.textContent = "Retired provider data removed.";
+      await send("purge-inactive");
+      status.textContent = "Inactive provider data removed.";
     } catch (e) {
       status.textContent = e.message;
     } finally {

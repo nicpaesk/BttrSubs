@@ -48,7 +48,6 @@ Public checks were made without login on 2026-12-12 from one network. HTTP statu
 
 | Source and public response | Subtitle discovery and media | Authentication and connection test | Languages and verification |
 |---|---|---|---|
-| Karagarga and forum, both 200 | Completed approved movie translation entries and their forum attachments. No TV. | Tracker username/password plus optional separate forum credentials. Tests both logins. **Forum robots disallows crawling. Obtain explicit permission for automation on both sites before use.** | English is the reference implementation's documented language. Other unambiguous supported row labels are accepted and tested synthetically. Account required. |
 | HDBits, 302 | Movies by IMDb and episodes by TVDB series ID and season. The official JSON subtitle call needs a release ID from a constrained identifier lookup. Only attachments are fetched. | Username and passkey. Test runs the IMDb lookup for `tt0120737`. | Recognized flags, including `uk` for English, `br` for Brazilian Portuguese, `gr` for Greek, `cn` and `hk` for Chinese variants. No inferred Ukrainian from `uk`. Account required. |
 | UNIT3D subtitle API v1, site-dependent | ID-filtered movie or episode search, including identified ZIP packs, on approved instances with the extension | Bearer key. Requires a successful `/api/subtitles/status` with search and download permissions | ISO language codes. [Proposal 5599](https://github.com/HDInnovations/UNIT3D/pull/5599) was open at review. No named deployment assumed. Requires a compatible host and key. |
 | YIFY Subtitles, 200 | Public movie release subtitle community. IMDb listing, individual detail page, then ZIP. Separate from any video tracker. | No credentials. Test checks the public homepage. | Recognized language names, SDH and ratings. Live [Nosferatu listing](https://yifysubtitles.ch/movie-imdb/tt0013442) parsed five entries in four languages, and a detail page exposed a ZIP. ZIP access returned HTTP 403 with a challenge. No workaround attempted. |
@@ -57,7 +56,7 @@ Public checks were made without login on 2026-12-12 from one network. HTTP statu
 
 The [PassThePopcorn subtitle manager](https://passthepopcorn.me/wiki.php?action=article&id=102#subtitlemanager) requires release language information. Uploaders may also link to approved external hosts. BttrSubs queries the sources independently. It sends nothing to PTP and cannot guarantee an exact copy of a member's link.
 
-The first four entries use the existing source controls. For the next four, open **Tracker Subtitle Sources** on the saved configuration, enable the sources you want, review their permissions and select **Save** followed by **Test connection**. Each runs in Node.js. The test checks the public page for unauthenticated sites or makes one authenticated search for SubX. A successful connection alone cannot establish file availability. Add the relevant language to your profile or preferred translation sources.
+The first four entries use the existing source controls. For the next four, open **Tracker Subtitle Sources** on the saved configuration, enable the sources you want, review their permissions and select **Save** followed by **Test connection**. Each runs in Node.js. The test checks a public page for Titrari and SubSynchro, a fixed title for PlanetDP or one authenticated search for SubX. A successful connection alone cannot establish file availability. Add the relevant language to your profile or preferred translation sources.
 
 | PTP host | How to enable it | Support and evidence |
 |---|---|---|
@@ -68,7 +67,7 @@ The first four entries use the existing source controls. For the next four, open
 | Titrari | Titrari, no credentials | Romanian and English movies and episodes by IMDb. Reads the search form and result HTML. Preserves translator credits and requires an episode match inside a season archive. |
 | SubSynchro | SubSynchro, no credentials | French movies. Checks up to two title spellings and the year. Reads up to five release pages with files, prioritizing the playing filename. |
 | Subdivx | Subdivx via SubX | Spanish films and episodes. Generate a key with [SubX](https://subx-api.duckdns.org/docs/getting-started/authentication/) and enter it only in this provider's password field. The independent index receives the IMDb ID, media type and season when available. Choose generic Spanish to include unlabelled results. Regional choices require evidence in the description. [SubX limits](https://subx-api.duckdns.org/docs/guides/rate-limits/) apply. Public health returned OK. Credentialed search and downloads were tested only with mocks. |
-| PlanetDP | PlanetDP, no credentials | Movie and episode pages by IMDb. Turkish, English and other recognized labels. Reads public HTML and submits the site's own download form within the same session. Mock-tested only. The site returned HTTP 403 here. Leave off where blocked. |
+| PlanetDP | Experimental, no credentials. Keep disabled. | [Listing check required](#planetdp). The original service appears closed. The current domain returned HTTP 403 here. Movie and episode retrieval has only been tested with synthetic responses. |
 | Podnapisi | Unavailable | The www hostname had no DNS record and the apex had no A record at review. See [catalog status](https://github.com/LavX/bazarr-provider-catalog/blob/feb51a6/docs/provider-notes/podnapisi.md). |
 | Subscene | Retired | Listed as defunct by PTP. No verified replacement for its old link targets. |
 
@@ -87,6 +86,7 @@ For the unimplemented entries below, no reliable, authorized standalone subtitle
 | BeyondHD | beyond-hd.me 302 | Release metadata alone is insufficient to fetch subtitles. |
 | BroadcastTheNet | broadcasthe.net 200 | No verified subtitle-only episode endpoint. |
 | HD-Torrents | hd-torrents.org 200 | No confirmed independent attachment route or automation policy. |
+| Karagarga | Disabled | Subtitles are in [forum 88](https://forum.karagarga.in/index.php?showforum=88). The [forum crawler policy](https://forum.karagarga.in/robots.txt) disallows crawling. Automated retrieval is probably not permitted. BttrSubs makes no Karagarga login, search or attachment requests, including for previously enabled accounts. |
 | PrivateHD | privatehd.to 200 | [API client](https://github.com/Jackett/Jackett/blob/master/src/Jackett.Common/Indexers/Definitions/Abstract/AvistazTracker.cs) reads subtitle language tags. No verified API for subtitle files. No HTML access implemented. |
 | AvistaZ and CinemaZ | Removed | Previous adapters required per-release page mappings and HTML parsing. A movie or series ID does not supply these pages. No independently verified attachment download API. |
 | ExoticaZ | exoticaz.to 200 | Network membership cannot establish the same attachment contract. |
@@ -101,11 +101,17 @@ For the unimplemented entries below, no reliable, authorized standalone subtitle
 | Anime Tosho | animetosho.org 200 | Existing native BttrSubs anime attachment integration retained. No duplicate provider. |
 | TsukiHime | No new probe | Existing BttrSubs anime subtitle archive support retained. |
 
-Upgrading from an earlier branch build immediately disables AvistaZ and CinemaZ and invalidates their playback references. If settings remain, **Erase retired provider data** appears in Tracker Subtitle Sources for that link. Confirm to erase those credentials, sessions, mappings, caches and derived translations without changing other sources. Revoke any previously used sessions on the tracker itself. Backups are unaffected.
+Upgrading disables Karagarga, AvistaZ and CinemaZ and invalidates their playback references. If settings remain, **Erase inactive provider data** appears in Tracker Subtitle Sources for that link. Confirm only if you want to erase the saved credentials, sessions, mappings, caches and derived translations for **all three**. Other providers and backups are unaffected. Revoke any previously used sessions on the tracker itself.
+
+### PlanetDP
+
+Treat the original service as likely closed. A [community report from May 2025](https://www.pc.net.tr/sosyal/konu/altyazi-sitesi-planetdp-acilmiyor.6470/#post-11499) describes its closure. An [August 2026 snapshot](https://web.archive.org/web/20260818194729/https://www.planetdp.org/) still displayed news from 2020. A [December 2026 client report](https://github.com/BlackDamage-Plugin/mpv-trsub/blob/e63f1a7595d2c63a30df3cdd285e714b0d92a17e/README.md) saw a listing but could not verify a file download. We could not verify who operates the current site or whether downloads work.
+
+Leave it disabled unless you trust the site and have permission. **Test connection** searches for a fixed public IMDb ID (`tt0120737`) and requires a recognizable Turkish or English subtitle row with a local detail link. It submits no viewing history and downloads no subtitle. A homepage alone fails. Each saved configuration needs its own successful check, including upgrades. Saving or clearing that provider resets the check. A failed retest, access denial or unexpected file format pauses use. Stop if blocked.
+
+After a successful check, the adapter searches by IMDb first. If necessary it tries up to two known names with the release year and media type. It skips ambiguous title matches and conflicting IMDb IDs. It recognizes Turkish, English and other labeled languages, checks season and episode markers and requires an individually identifiable file in a pack. Selection submits the site's download form in the same session. No account credentials or challenge workarounds are supported.
 
 ### Account-specific details
-
-**Karagarga** uses the tracker search for completed entries, verifies title and year or an explicit IMDb match, and follows approved forum topics only. It tries up to three titles and scans at most three topics per lookup. The forum fields default to the tracker credentials if omitted. The tracker and forum have separate cookie jars. A missing form token, interactive challenge or expired login can block the operation. See the [forum crawler policy](https://forum.karagarga.in/robots.txt).
 
 **HDBits** checks up to six release IDs, ordered by evidence from the playing filename. It never requests torrent data. A series needs a positive TVDB ID and an episode-specific file or usable pack. Filename and size evidence are not treated as an OpenSubtitles hash.
 

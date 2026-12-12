@@ -19,7 +19,11 @@ BttrSubs is a self-hosted subtitle addon for [AIOStreams](https://github.com/Vir
 
 **Fork based on upstream v1.6.2.** [Set up iTunes movie subtitles and AI translation](docs/itunes-ai.md). Both start off. Each installation can choose a conventional LLM API, a local model or Codex with an eligible account. Cloud translation sends dialogue to the selected provider and can incur charges.
 
-**[Tracker Subtitle Sources](docs/trackers.md)** adds independent, optional Karagarga, HDBits, UNIT3D extension, YIFY Subtitles, Titrari, SubSynchro, PlanetDP and Subdivx (via SubX) adapters. See the [PTP host coverage table](docs/trackers.md#external-subtitle-hosts). Check the compatibility matrix before enabling access. Set up accounts from your saved configuration or dashboard. The adapters run directly in Node.js, including on [Whatbox](docs/whatbox.md).
+**[Tracker Subtitle Sources](docs/trackers.md)** adds independent, optional HDBits, UNIT3D extension, YIFY Subtitles, Titrari, SubSynchro and Subdivx (via SubX) adapters. See the [PTP host coverage table](docs/trackers.md#external-subtitle-hosts). Check the compatibility matrix before enabling access. Set up accounts from your saved configuration or dashboard. The adapters run directly in Node.js, including on [Whatbox](docs/whatbox.md).
+
+**Karagarga is disabled.** Subtitles are in [forum 88](https://forum.karagarga.in/index.php?showforum=88). Its [crawler policy](https://forum.karagarga.in/robots.txt) disallows automated crawling across the forum, so automated subtitle retrieval is probably not permitted. Use the forum manually under your account’s rules. Existing saved accounts stay inactive.
+
+**PlanetDP is experimental.** The original service appears to have closed. Leave it off unless you can confirm access and permission. Even existing installations must pass a [listing check](docs/trackers.md#planetdp) before sending viewing details. Downloads remain unverified.
 
 ## Features
 

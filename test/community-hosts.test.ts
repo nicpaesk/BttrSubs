@@ -206,6 +206,125 @@ it("PlanetDP stops on interactive challenges", async () => {
   expect(send).toHaveBeenCalledTimes(1);
 });
 
+function cards(...entries: [string, string, string?][]) {
+  return buf(
+    entries
+      .map(
+        ([slug, name, imdb]) =>
+          '<div class="movie"><a class="movie__title" href="/title/' +
+          slug +
+          '">' +
+          name +
+          "</a>" +
+          (imdb ? '<a href="https://imdb.com/title/' + imdb + '/">IMDb</a>' : "") +
+          "</div>"
+      )
+      .join("")
+  );
+}
+const listing = buf('<table id="subtable">' + planet("") + "</table>");
+
+it("PlanetDP follows one unambiguous original title and year and verifies the detail page", async () => {
+  const c = from(planetdp);
+  const get = vi
+    .spyOn(c, "get")
+    .mockResolvedValueOnce(buf("<p>Sonuç bulunamadı</p>"))
+    .mockResolvedValueOnce(cards(["remake", "Glass (2019)"], ["wrong", "Glass (1971)", "tt7654321"]))
+    .mockResolvedValueOnce(cards(["cam-dp61", "Cam (1971)"]))
+    .mockResolvedValueOnce(listing);
+  const q = { ...movie, titles: ["Glass", "Cam", "Unused"] };
+  expect(await planetdp.search(c, q)).toEqual([expect.objectContaining({ release: "Glass Glass.WEB" })]);
+  expect(get.mock.calls.map(([url]) => url)).toEqual([
+    "/movie/search/?title=tt1234567",
+    "/movie/search?title=Glass&year_date=1971&is_serial=0",
+    "/movie/search?title=Cam&year_date=1971&is_serial=0",
+    "/title/cam-dp61"
+  ]);
+  get.mockResolvedValueOnce(cards(["a", "Glass (1971)"], ["b", "Glass (1971)"]));
+  expect(await planetdp.search(c, q)).toEqual([]);
+  get
+    .mockResolvedValueOnce(cards(["a", "Glass (1971)"], ["b", "Cam (1971)", movie.imdbId]))
+    .mockResolvedValueOnce(buf('<a href="https://imdb.com/title/tt7777777/">IMDb</a>' + listing));
+  expect(await planetdp.search(c, q)).toEqual([]);
+  expect(get.mock.calls.at(-1)?.[0]).toBe("/title/b");
+});
+
+it("PlanetDP pairs separate language, episode and note rows by ID and rejects ambiguous episodes", async () => {
+  const c = from(planetdp);
+  const main = (id: number) =>
+    '<tr class="rowinfo" id="row_id' +
+    id +
+    '"><td><a href="subtitle/glass-sub' +
+    id +
+    '" title="Glass">Glass</a></td><td><img src="/flags/en.png"></td><td></td><td></td><td><a>Zoë</a></td></tr>';
+  const labels = ["05", "06", "Paket", "01,05,12", "04~07", "06-10", "05/07", "05x", "05 S:3-B:05"];
+  const doc =
+    '<table id="subtable">' +
+    labels.map((_, i) => main(i + 1)).join("") +
+    labels.map((label, i) => '<tr id="row_id_alt' + (i + 1) + '"><td><span>S:2-B:' + label + "</span></td></tr>").join("") +
+    '<tr id="row_id_note2"><td>Sürüm: Wrong</td></tr><tr id="row_id_note1"><td><b>Sürüm / Notlar</b> : Glass.WEB.SDH - Not: other</td></tr></table>';
+  vi.spyOn(c, "get").mockResolvedValue(buf(doc));
+  const results = await planetdp.search(c, ep);
+  expect(results.map((f) => [f.path, f.pack])).toEqual([
+    ["/subtitle/glass-sub1", false],
+    ["/subtitle/glass-sub3", true],
+    ["/subtitle/glass-sub4", true],
+    ["/subtitle/glass-sub5", true]
+  ]);
+  expect(results[0]).toMatchObject({ language: "english", credit: "Zoë", release: "Glass Glass.WEB.SDH" });
+  expect(await planetdp.search(c, movie)).toEqual([]);
+  expect(await planetdp.search(c, { ...ep, season: 3 })).toEqual([]);
+});
+
+it("PlanetDP requires a parseable subtitle listing for its health check and stops on challenges", async () => {
+  const c = from(planetdp);
+  const get = vi
+    .spyOn(c, "get")
+    .mockResolvedValueOnce(buf('<title>PlanetDP</title><form id="srcform"></form>'))
+    .mockResolvedValueOnce(listing)
+    .mockResolvedValueOnce(buf('<form class="h-captcha"></form>'))
+    .mockResolvedValueOnce(buf("Your request was blocked."));
+  await expect(planetdp.connect(c)).rejects.toMatchObject({ kind: "format" });
+  await expect(planetdp.connect(c)).resolves.toBeUndefined();
+  expect(get.mock.calls[0][0]).toBe("/movie/search/?title=tt0120737");
+  await expect(planetdp.search(c, movie)).rejects.toMatchObject({ kind: "blocked" });
+  await expect(planetdp.search(c, movie)).rejects.toMatchObject({ kind: "blocked" });
+  expect(get).toHaveBeenCalledTimes(4);
+});
+
+it("PlanetDP keeps the session from a title redirect and uses only the download form token", async () => {
+  const send = vi
+    .fn<typeof exchange>()
+    .mockResolvedValueOnce(reply("", 302, "/title/glass-dp7", ["sid=first; Secure"]))
+    .mockResolvedValueOnce(reply(listing.toString()))
+    .mockResolvedValueOnce(
+      reply(
+        '<input name="_token" value="login"><form id="dlform" action="/subtitle/download"><input name="_token" value="right"></form><a rel-id="77" rel-tag="ticket">file</a>'
+      )
+    )
+    .mockResolvedValueOnce(reply("ok"));
+  const c = new Client(account(planetdp), planetdp, AbortSignal.timeout(8000), send);
+  const [file] = await planetdp.search(c, movie);
+  await planetdp.download(c, file.path);
+  expect(send.mock.calls[1][1].Cookie).toBe("sid=first");
+  expect(send.mock.calls[3][1].Cookie).toBe("sid=first");
+  expect(send.mock.calls[3][2]).toContain("_token=right");
+  expect(send.mock.calls[3][1].Referer).toBe(planetdp.origin + file.path);
+});
+
+it("PlanetDP rejects mismatched subtitle IDs, offsite forms and HTML pretending to be files", async () => {
+  const c = from(planetdp);
+  const form = '<form id="dlform"><input name="_token" value="tok"></form><a class="download_btn_enable" rel-id="77" rel-tag="ticket"></a>';
+  const get = vi
+    .spyOn(c, "get")
+    .mockResolvedValueOnce(buf(form))
+    .mockResolvedValueOnce(buf(form.replace('id="dlform"', 'id="dlform" action="https://other.invalid/"')))
+    .mockResolvedValueOnce(buf(form))
+    .mockResolvedValueOnce(buf("<html>challenge</html>"));
+  for (const id of [78, 77, 77]) await expect(planetdp.download(c, "/subtitle/glass-sub" + id)).rejects.toMatchObject({ kind: "blocked" });
+  expect(get).toHaveBeenCalledTimes(4);
+});
+
 // Minimal stored RAR4 member, generated entirely from synthetic text.
 function rar(name: string, size?: number) {
   const payload = buf("1\n00:00:01,001 --> 00:00:03,003\nGlass.\n");

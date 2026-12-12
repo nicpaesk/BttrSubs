@@ -11,6 +11,7 @@ export type Session = {
   cookies: Record<string, Record<string, string>>;
   expires?: number;
   checked?: number;
+  testPassed?: boolean;
   error?: string;
   failures: number;
   until: number;
@@ -147,6 +148,14 @@ export class Client {
         this.session.until = Date.now() + Math.max(1000, retryAfterMs(result.retry ?? null) ?? 60000);
         throw new TrackerError("limited");
       }
+      if (status >= 200 && status < 400 && (this.provider.forum || this.provider.sessionCookies)) {
+        for (const line of result.cookies) {
+          const pair = line.match(/^([\w.-]+)=([^;\r\n]*)/);
+          if (!pair || pair[1] === "__proto__") continue;
+          if (!pair[2] || /;\s*max-age=0\b/i.test(line)) delete jar[pair[1]];
+          else jar[pair[1]] = pair[2];
+        }
+      }
       if (opt.redirectPath && [301, 302, 303, 307, 308].includes(status) && result.location) {
         const target = new URL(result.location, url);
         if (
@@ -162,14 +171,6 @@ export class Client {
       if (status === 403 && !Object.keys(this.provider.fields).length) throw new TrackerError("blocked");
       if (status === 401 || status === 403 || (status >= 300 && status < 400 && !opt.login)) throw new TrackerError("auth");
       if (status >= 400) throw new TrackerError(status === 404 ? "permission" : "network");
-      if (this.provider.forum || this.provider.sessionCookies) {
-        for (const line of result.cookies) {
-          const pair = line.match(/^([\w.-]+)=([^;\r\n]*)/);
-          if (!pair || pair[1] === "__proto__") continue;
-          if (!pair[2] || /;\s*max-age=0\b/i.test(line)) delete jar[pair[1]];
-          else jar[pair[1]] = pair[2];
-        }
-      }
       if (!opt.login && /<title>(?:Just a moment|Attention Required!)/i.test(data.toString("utf8", 0, 2048)))
         throw new TrackerError("blocked");
       if (
