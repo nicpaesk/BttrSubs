@@ -40,8 +40,6 @@ export interface Provider {
   name: string;
   origin: string;
   forum?: string;
-  sessionCookies?: boolean;
-  requiresTest?: boolean;
   accepts?(type: string, wanted: string[]): boolean;
   fields: Record<string, string>;
   description: string;

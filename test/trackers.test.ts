@@ -19,12 +19,11 @@ import { getCachedSubtitleFile } from "../src/downloads.js";
 import { Client, exchange, sessionFor } from "../src/trackers/client.js";
 import { accounts, activeAccounts, parseAccount, permitted, replace, syncDir } from "../src/trackers/accounts.js";
 import { episodeFits, languageOf, titleFits, TrackerError, type Provider, type Query } from "../src/trackers/model.js";
-import { testTracker, searchTracker, trackerFile, trackerLookups, statistics } from "../src/trackers/index.js";
+import { searchTracker, trackerFile, trackerLookups, statistics } from "../src/trackers/index.js";
 import { identify, records } from "../src/trackers/search.js";
 import { distinctTracks } from "../src/trackers/dedup.js";
 import { subtitleFile } from "../src/trackers/files.js";
 import { karagarga } from "../src/trackers/karagarga.js";
-import { planetdp } from "../src/trackers/planetdp.js";
 import { hdbits } from "../src/trackers/hdbits.js";
 import { unit3d } from "../src/trackers/unit3d.js";
 import { yify } from "../src/trackers/yify.js";
@@ -234,31 +233,6 @@ it("bounds ZIP work, checks episode membership and rejects HTML and binary paylo
   expect(subtitleFile(Buffer.from("WEBVTT\n\n00:01.100 --> 00:02.200\nHello\n"), { ...ticket, pack: false }).ext).toBe(".vtt");
 });
 
-it("requires a fresh PlanetDP listing test per installation before sending viewing metadata or reusing an old file", async () => {
-  const a = client(planetdp).account;
-  const other = client(planetdp).account;
-  replace("dp", a.id, a);
-  replace("dp-other", other.id, other);
-  const [record] = records(planetdp, a, q, [{ path: "/subtitle/winter-sub2", language: "english", release: "Winter", filename: "" }]);
-  save(a.scope, "session", { ...sessionFor(a.scope), checked: Date.now(), expires: Date.now() + 60000 });
-  const mock = get()
-    .mockResolvedValueOnce(
-      Buffer.from('<table id="subtable"><tr><td><a href="/subtitle/movie-sub1">Movie</a></td><td><img src="/en.png"></td></tr></table>')
-    )
-    .mockResolvedValueOnce(Buffer.from("<title>PlanetDP</title>"));
-  expect(permitted("dp", record.ref!)).toBe(false);
-  expect(await searchTracker("dp", a, q, q.wanted)).toEqual([]);
-  expect(mock).not.toHaveBeenCalled();
-  await testTracker("dp", a);
-  expect(mock.mock.calls[0][0]).toBe("/movie/search/?title=tt0120737");
-  expect(activeAccounts("dp")).toEqual([a]);
-  expect(activeAccounts("dp-other")).toEqual([]);
-  expect(permitted("dp", record.ref!)).toBe(true);
-  await expect(testTracker("dp", a)).rejects.toMatchObject({ kind: "format" });
-  expect(activeAccounts("dp")).toEqual([]);
-  expect(permitted("dp", record.ref!)).toBe(false);
-});
-
 it("shares work inside a single account only, isolates synced output and deduplicates warm retail copies", async () => {
   const mock = mockHDB();
   const a = client(hdbits).account,
@@ -415,7 +389,13 @@ it("serves protected links through Express, respects opt-in and denies foreign, 
     const kg = client(karagarga).account;
     const [oldSub] = records(karagarga, kg, q, [{ path: "/old", language: "english", release: "Winter", filename: "" }]);
     save(kg.scope, "session", { checked: Date.now(), expires: Date.now() + 60000, cookies: {} });
-    save(owner, "tracker-accounts", [...kept, ...retired, kg]);
+    const dp = { ...client(hdbits).account, id: "planetdp", origin: "https://www.planetdp.org", credentials: {} };
+    const [cached] = records(hdbits, dp, q, [{ path: "/subtitle/old", language: "english", release: "Winter", filename: "" }]);
+    save(dp.scope, "session", { checked: Date.now(), expires: Date.now() + 60000, testPassed: true, cookies: {} });
+    save(owner, "tracker-accounts", [...kept, ...retired, kg, dp]);
+    expect(permitted(owner, cached.ref!)).toBe(false);
+    expect(await searchTracker(owner, dp, q, q.wanted)).toEqual([]);
+    for (const action of ["save", "test"]) expect((await send(action, settings, base, dp.id)).status).toBe(400);
     expect(permitted(owner, oldSub.ref!)).toBe(false);
     expect(await searchTracker(owner, kg, q, q.wanted)).toEqual([]);
     for (const action of ["save", "test"]) expect((await send(action, settings, base, kg.id)).status).toBe(400);
@@ -423,11 +403,14 @@ it("serves protected links through Express, respects opt-in and denies foreign, 
     expect(activeAccounts(owner)).toEqual(kept);
     const status = await (await send("status")).json();
     expect(status.retired).toBe(true);
-    expect(JSON.stringify(status.providers)).not.toMatch(/avistaz|cinemaz|karagarga|old-session|old-page/i);
+    expect(JSON.stringify(status.providers)).not.toMatch(/avistaz|cinemaz|karagarga|planetdp|old-session|old-page/i);
     expect((await (await send("purge-retired")).json()).retired).toBe(false);
-    expect(accounts(owner)).toEqual([...kept, kg]);
+    expect(accounts(owner)).toEqual([...kept, kg, dp]);
     expect((await (await send("status")).json()).inactive).toBe(true);
-    expect((await (await send("purge-inactive")).json()).inactive).toBe(false);
+    expect((await (await send("purge-inactive")).json()).inactive).toBe(true);
+    expect(accounts(owner)).toEqual([...kept, dp]);
+    expect((await (await send("purge-inactive", { includePlanetDP: true })).json()).inactive).toBe(false);
+    expect(sessionFor(dp.scope).checked).toBeUndefined();
     expect(sessionFor(kg.scope).checked).toBeUndefined();
     expect(accounts(owner)).toEqual(kept);
     expect(sessionFor(retired[0].scope).cookies).toEqual({});

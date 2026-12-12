@@ -79,15 +79,13 @@
         "p",
         [
           p.enabled
-            ? (p.testRequired ? "Paused · Test connection required" : "") ||
-              p.error ||
+            ? p.error ||
               (p.expires > Date.now()
                 ? (!Object.keys(p.fields).length ? "Reachable" : "Authenticated") + " · local check valid until " + time(p.expires)
                 : p.checked
                   ? "Recheck due"
                   : "Not tested")
             : "Disabled · settings saved",
-          p.testRequired && p.error ? p.error : "",
           p.until > Date.now() ? "Cooldown until " + time(p.until) : "",
           s.searches +
             " searches · " +
@@ -149,11 +147,11 @@
   cleanup.hidden = true;
   cleanup.className = "btn";
   cleanup.onclick = async () => {
-    if (!confirm("Erase saved AvistaZ, CinemaZ and Karagarga credentials, sessions, cached files and translations for this install link?"))
+    if (!confirm("Erase saved AvistaZ, CinemaZ, Karagarga and PlanetDP credentials, sessions, cached files and translations for this install link?"))
       return;
     cleanup.disabled = true;
     try {
-      await send("purge-inactive");
+      await send("purge-inactive", undefined, { includePlanetDP: true });
       status.textContent = "Inactive provider data removed.";
     } catch (e) {
       status.textContent = e.message;

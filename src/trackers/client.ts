@@ -11,7 +11,6 @@ export type Session = {
   cookies: Record<string, Record<string, string>>;
   expires?: number;
   checked?: number;
-  testPassed?: boolean;
   error?: string;
   failures: number;
   until: number;
@@ -148,7 +147,7 @@ export class Client {
         this.session.until = Date.now() + Math.max(1000, retryAfterMs(result.retry ?? null) ?? 60000);
         throw new TrackerError("limited");
       }
-      if (status >= 200 && status < 400 && (this.provider.forum || this.provider.sessionCookies)) {
+      if (status >= 200 && status < 400 && this.provider.forum) {
         for (const line of result.cookies) {
           const pair = line.match(/^([\w.-]+)=([^;\r\n]*)/);
           if (!pair || pair[1] === "__proto__") continue;

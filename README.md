@@ -23,8 +23,6 @@ BttrSubs is a self-hosted subtitle addon for [AIOStreams](https://github.com/Vir
 
 **Karagarga is disabled.** Subtitles are in [forum 88](https://forum.karagarga.in/index.php?showforum=88). Its [crawler policy](https://forum.karagarga.in/robots.txt) disallows automated crawling across the forum, so automated subtitle retrieval is probably not permitted. Use the forum manually under your account’s rules. Existing saved accounts stay inactive.
 
-**PlanetDP is experimental.** The original service appears to have closed. Leave it off unless you can confirm access and permission. Even existing installations must pass a [listing check](docs/trackers.md#planetdp) before sending viewing details. Downloads remain unverified.
-
 ## Features
 
 - **Synced to your file.** BttrSubs reads the timing of the subtitles inside the file you're playing and moves each subtitle it downloads to match. A file with no subtitles of its own is timed by the speech in its audio.
