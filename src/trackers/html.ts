@@ -12,7 +12,7 @@ export function link(a: HTMLElement | undefined | null, origin: string) {
   if (!href || href.length > 500 || /[\\\s#]/.test(href)) return "";
   try {
     const url = new URL(href, origin);
-    return url.origin === origin && !url.username && !url.password ? url.pathname + url.search : "";
+    return url.origin === new URL(origin).origin && !url.username && !url.password ? url.pathname + url.search : "";
   } catch {
     return "";
   }

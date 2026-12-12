@@ -1,3 +1,13 @@
+import { assrt } from "./assrt.js";
+import { subtis } from "./subtis.js";
+import { subf2m } from "./subf2m.js";
+import { pipocas } from "./pipocas.js";
+import { legendei } from "./legendei.js";
+import { legendasnet } from "./legendasnet.js";
+import { subtitulamos } from "./subtitulamos.js";
+import { moviesubtitles } from "./moviesubtitles.js";
+import { soustitres } from "./soustitres.js";
+import { argenteam } from "./argenteam.js";
 import { jimaku } from "./jimaku.js";
 import { scs } from "./scs.js";
 import { titlovi } from "./titlovi.js";
@@ -34,7 +44,17 @@ export const providers = [
   altyazidb,
   napisy24,
   betaseries,
-  tvsubtitles
+  tvsubtitles,
+  moviesubtitles,
+  soustitres,
+  argenteam,
+  legendasnet,
+  legendei,
+  subtitulamos,
+  subtis,
+  subf2m,
+  pipocas,
+  assrt
 ];
 export function approvedSites() {
   return (process.env.TRACKER_UNIT3D_ORIGINS ?? "")

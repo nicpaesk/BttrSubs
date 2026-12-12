@@ -78,6 +78,8 @@ async function run<T>(owner: string, a: Account, kind: "test" | "file" | "search
       s.error = problem.message;
       if (problem.kind === "auth" || problem.kind === "blocked" || problem.kind === "permission") {
         s.cookies = {};
+        delete s.jwt;
+        delete s.renewAt;
         s.checked = undefined;
         s.expires = 0;
         s.until = Date.now() + 60000;

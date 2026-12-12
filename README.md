@@ -21,6 +21,8 @@ BttrSubs is a self-hosted subtitle addon for [AIOStreams](https://github.com/Vir
 
 **[Tracker Subtitle Sources](docs/trackers.md)** adds independent, optional HDBits, UNIT3D extension, YIFY Subtitles, Titrari, SubSynchro and Subdivx (via SubX) adapters. The [regional and community adapters](docs/trackers.md#regional-and-community-sources) add Jimaku, Stremio Community Subtitles, Titlovi, Subs.ro, AltyazıDB, Napisy24, BetaSeries and TVsubtitles. All start disabled. See the [PTP host coverage table](docs/trackers.md#external-subtitle-hosts). Check the compatibility matrix before enabling access. Set up accounts from your saved configuration or dashboard. The adapters run directly in Node.js, including on [Whatbox](docs/whatbox.md).
 
+For English, French, Spanish and Brazilian Portuguese, see the [ten additional cinema and TV sources](docs/trackers.md#cinema-and-tv-sources). Seven can be used without provider credentials. All are optional and use the existing synchronization and AI permission settings.
+
 **Karagarga is disabled.** Subtitles are in [forum 88](https://forum.karagarga.in/index.php?showforum=88). Its [crawler policy](https://forum.karagarga.in/robots.txt) disallows automated crawling across the forum, so automated subtitle retrieval is probably not permitted. Use the forum manually under your account’s rules. Existing saved accounts stay inactive.
 
 ## Features

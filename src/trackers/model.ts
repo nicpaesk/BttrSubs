@@ -43,6 +43,8 @@ export interface Provider {
   origin: string;
   forum?: string;
   fileOrigin?: string;
+  sessionCookies?: boolean;
+  fileHost?(origin: string): boolean;
   identifiersOnly?: boolean;
   headers?(credentials: Account["credentials"], file: boolean): Record<string, string>;
   validate?(credentials: Account["credentials"]): void;

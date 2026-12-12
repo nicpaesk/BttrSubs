@@ -78,7 +78,7 @@ export function records(p: Provider, a: Account, q: Query, files: Attachment[]):
     !!label && label.length <= 500 && !/https?:|passkey|[?&]\w+=|[\x00-\x1f]/i.test(label) && !secrets.some((s) => label.includes(s));
   for (const f of files) {
     const language = languageOf(f.language);
-    if (!language || !q.wanted.includes(language) || seen.has(f.path)) continue;
+    if (!language || !q.wanted.includes(language) || seen.has(language + ":" + f.path)) continue;
     const releaseInfo = [f.release, f.filename].filter(safeLabel);
     const tags = releaseInfo.join(" ") + " " + f.language;
     const ref = "tr" + a.scope + cacheKey([f.path, q.imdbId, q.season, q.episode, language]).slice(0, 32);
@@ -110,7 +110,7 @@ export function records(p: Provider, a: Account, q: Query, files: Attachment[]):
       { path: f.path, language, season: q.season, episode: q.episode, absolute: q.absoluteEpisode, pack: f.pack },
       a.retain ? 86400000 : 1800000
     );
-    seen.add(f.path);
+    seen.add(language + ":" + f.path);
     out.push(record);
     if (out.length >= 100) break;
   }

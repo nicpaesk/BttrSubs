@@ -4,6 +4,9 @@ Each version is a tag (`v1.0.0`) with an image on GitHub's registry (`ghcr.io/ja
 
 ## [Unreleased]
 
+- Added ten optional [cinema and TV providers](docs/trackers.md#cinema-and-tv-sources) including MovieSubtitles.org, Sous-Titres.eu, Argenteam, Legendas.net, Legendei, Subtitulamos.tv, Subt.is, SubF2M, Pipocas.tv and ASSRT.
+- Keep separate language choices for multilingual archives and limit file redirects to verified provider paths.
+
 - Added eight optional native TypeScript [regional and community subtitle sources](docs/trackers.md#regional-and-community-sources) including Jimaku, Stremio Community Subtitles, Titlovi, Subs.ro, AltyazıDB, Napisy24, BetaSeries and TVsubtitles.
 - Included the video hash and absolute episode in tracker cache keys. Bounded temporary cache size for inline archives and directories.
 
